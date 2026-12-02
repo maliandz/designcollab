@@ -1,0 +1,368 @@
+// DesignCollab — Worker API.
+// Serves the built SPA plus a small authenticated API backed by D1 and R2.
+// Auth: Sign in with Freebuff (see @freebuff/auth). No secrets live here.
+import { createFreebuffAuth, isSameOriginRequest } from '@freebuff/auth';
+
+const STUDIO_ID = 'studio';
+const MAX_DATA_BYTES = 2_000_000;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MEMBER_COLORS = ['#191716', '#4B5D3A', '#7A4B2A', '#3F4C6B', '#6B4B5D', '#2F5D62'];
+const MEMBER_ROLE_LABEL = { owner: 'Administrateur', member: "Membre de l'équipe" };
+
+let auth;
+let schemaReady;
+
+const JSON_HEADERS = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'private, no-store',
+};
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+function ensureSchema(env) {
+  if (!schemaReady) {
+    schemaReady = env.DB.batch([
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS workspace (
+           id TEXT PRIMARY KEY,
+           data TEXT NOT NULL,
+           rev INTEGER NOT NULL,
+           updated_at TEXT NOT NULL
+         )`,
+      ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS membership (
+           user_sub TEXT PRIMARY KEY,
+           email TEXT,
+           name TEXT,
+           picture TEXT,
+           role TEXT NOT NULL,
+           created_at TEXT NOT NULL,
+           last_seen_at TEXT NOT NULL
+         )`,
+      ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS uploads (
+           id TEXT PRIMARY KEY,
+           object_key TEXT NOT NULL,
+           name TEXT NOT NULL,
+           content_type TEXT,
+           size INTEGER NOT NULL,
+           uploaded_by TEXT NOT NULL,
+           project_id TEXT,
+           uploaded_at TEXT NOT NULL
+         )`,
+      ),
+    ]).catch((error) => {
+      schemaReady = undefined;
+      throw error;
+    });
+  }
+  return schemaReady;
+}
+
+function isWorkspaceData(value) {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    Array.isArray(value.members) &&
+    Array.isArray(value.clients) &&
+    Array.isArray(value.projects) &&
+    Array.isArray(value.tasks) &&
+    Array.isArray(value.files) &&
+    Array.isArray(value.comments) &&
+    Array.isArray(value.activity) &&
+    !!value.preferences
+  );
+}
+
+// Passwords from the old local demo mode never belong in shared storage.
+function sanitize(data) {
+  const clone = { ...data };
+  delete clone.accounts;
+  return clone;
+}
+
+function memberIdFor(sub) {
+  return `u:${sub}`;
+}
+
+function colorFor(sub) {
+  let hash = 0;
+  for (let index = 0; index < sub.length; index += 1) {
+    hash = (hash * 31 + sub.charCodeAt(index)) % 100000;
+  }
+  return MEMBER_COLORS[hash % MEMBER_COLORS.length];
+}
+
+function displayName(user) {
+  const name = (user.name ?? '').trim();
+  if (name) return name;
+  const email = (user.email ?? '').trim();
+  if (email) return email.split('@')[0];
+  return 'Membre';
+}
+
+async function getMembership(env, user) {
+  const now = new Date().toISOString();
+  const existing = await env.DB.prepare('SELECT * FROM membership WHERE user_sub = ?')
+    .bind(user.sub)
+    .first();
+  if (existing) {
+    await env.DB.prepare(
+      'UPDATE membership SET email = ?, name = ?, picture = ?, last_seen_at = ? WHERE user_sub = ?',
+    )
+      .bind(user.email ?? existing.email ?? null, user.name ?? existing.name ?? null, user.picture ?? existing.picture ?? null, now, user.sub)
+      .run();
+    return { ...existing, email: user.email ?? existing.email, name: user.name ?? existing.name };
+  }
+  const total = await env.DB.prepare('SELECT COUNT(*) AS total FROM membership').first();
+  const role = Number(total?.total ?? 0) === 0 ? 'owner' : 'member';
+  await env.DB.prepare(
+    'INSERT INTO membership (user_sub, email, name, picture, role, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(user.sub, user.email ?? null, user.name ?? null, user.picture ?? null, role, now, now)
+    .run();
+  return {
+    user_sub: user.sub,
+    email: user.email ?? null,
+    name: user.name ?? null,
+    picture: user.picture ?? null,
+    role,
+    created_at: now,
+    last_seen_at: now,
+  };
+}
+
+// Adds the signed-in visitor to the studio roster the first time they appear.
+function syncMember(data, user, role) {
+  const id = memberIdFor(user.sub);
+  const members = Array.isArray(data.members) ? data.members.slice() : [];
+  const index = members.findIndex((item) => item.id === id);
+  if (index !== -1) return data;
+  members.push({
+    id,
+    name: displayName(user),
+    role: MEMBER_ROLE_LABEL[role] ?? MEMBER_ROLE_LABEL.member,
+    email: user.email ?? '',
+    color: colorFor(user.sub),
+  });
+  return { ...data, members };
+}
+
+async function readWorkspace(env) {
+  return env.DB.prepare('SELECT data, rev FROM workspace WHERE id = ?').bind(STUDIO_ID).first();
+}
+
+async function handleBootstrap(request, env, user) {
+  await ensureSchema(env);
+  const membership = await getMembership(env, user);
+  const row = await readWorkspace(env);
+
+  if (!row) {
+    const member = syncMember(
+      { members: [], clients: [], projects: [], tasks: [], files: [], comments: [], activity: [], preferences: { density: 'confort', notifications: true } },
+      user,
+      membership.role,
+    );
+    return json({
+      user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null },
+      membership: { role: membership.role, label: MEMBER_ROLE_LABEL[membership.role] ?? MEMBER_ROLE_LABEL.member },
+      member: member.members[0],
+      rev: 0,
+      data: null,
+    });
+  }
+
+  const parsed = JSON.parse(row.data);
+  const withMember = syncMember(parsed, user, membership.role);
+  let rev = row.rev;
+  if (withMember !== parsed) {
+    const now = new Date().toISOString();
+    rev = row.rev + 1;
+    await env.DB.prepare('UPDATE workspace SET data = ?, rev = ?, updated_at = ? WHERE id = ?')
+      .bind(JSON.stringify(withMember), rev, now, STUDIO_ID)
+      .run();
+  }
+
+  return json({
+    user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null },
+    membership: { role: membership.role, label: MEMBER_ROLE_LABEL[membership.role] ?? MEMBER_ROLE_LABEL.member },
+    member: withMember.members.find((item) => item.id === memberIdFor(user.sub)),
+    rev,
+    data: sanitize(withMember),
+  });
+}
+
+async function handleSaveWorkspace(request, env, user) {
+  await ensureSchema(env);
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  const membership = await getMembership(env, user);
+  if (membership.role === 'viewer') {
+    return json({ error: 'Accès en lecture seule.' }, 403);
+  }
+
+  const raw = await request.text();
+  if (raw.length > MAX_DATA_BYTES) {
+    return json({ error: 'Espace de travail trop volumineux.' }, 413);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+  if (!isWorkspaceData(body?.data)) {
+    return json({ error: 'Données invalides.' }, 400);
+  }
+
+  const payload = JSON.stringify(sanitize(body.data));
+  const expectedRev = Number(body.rev ?? 0);
+  const now = new Date().toISOString();
+
+  if (expectedRev === 0) {
+    const inserted = await env.DB.prepare(
+      'INSERT INTO workspace (id, data, rev, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(id) DO NOTHING',
+    )
+      .bind(STUDIO_ID, payload, now)
+      .run();
+    if (Number(inserted.meta?.changes ?? 0) === 0) {
+      const current = await readWorkspace(env);
+      return json({ error: 'Conflit de version.', rev: current?.rev ?? 0 }, 409);
+    }
+    return json({ rev: 1 });
+  }
+
+  const updated = await env.DB.prepare(
+    'UPDATE workspace SET data = ?, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ?',
+  )
+    .bind(payload, now, STUDIO_ID, expectedRev)
+    .run();
+  if (Number(updated.meta?.changes ?? 0) === 0) {
+    const current = await readWorkspace(env);
+    return json({ error: 'Conflit de version.', rev: current?.rev ?? 0 }, 409);
+  }
+  return json({ rev: expectedRev + 1 });
+}
+
+async function handleUpload(request, env, user) {
+  await ensureSchema(env);
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  const form = await request.formData();
+  const file = form.get('file');
+  if (!(file instanceof File)) {
+    return json({ error: 'Aucun fichier reçu.' }, 400);
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return json({ error: 'Fichier trop volumineux (25 Mo maximum).' }, 413);
+  }
+
+  const id = crypto.randomUUID();
+  const safeName = file.name.replace(/[^\w.\-\u00C0-\u017F ]+/g, '_').slice(-160) || 'fichier';
+  const objectKey = `uploads/${id}/${safeName}`;
+  const contentType = file.type || 'application/octet-stream';
+  await env.FILES.put(objectKey, file.stream(), {
+    httpMetadata: { contentType, contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(file.name)}` },
+  });
+
+  const projectId = String(form.get('projectId') ?? '') || null;
+  await env.DB.prepare(
+    'INSERT INTO uploads (id, object_key, name, content_type, size, uploaded_by, project_id, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(id, objectKey, file.name, contentType, file.size, user.sub, projectId, new Date().toISOString())
+    .run();
+
+  return json({ id, objectKey, name: file.name, size: file.size, contentType });
+}
+
+async function handleDownload(request, env, user, id) {
+  await ensureSchema(env);
+  const row = await env.DB.prepare('SELECT * FROM uploads WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'Fichier introuvable.' }, 404);
+  const object = await env.FILES.get(row.object_key);
+  if (!object) return json({ error: 'Fichier introuvable.' }, 404);
+  const headers = new Headers();
+  headers.set('content-type', row.content_type || 'application/octet-stream');
+  headers.set('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`);
+  headers.set('cache-control', 'private, max-age=300');
+  headers.set('etag', object.httpEtag);
+  return new Response(object.body, { headers });
+}
+
+async function handleExport(env, user) {
+  await ensureSchema(env);
+  const row = await readWorkspace(env);
+  const headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'content-disposition': `attachment; filename="designcollab-${new Date().toISOString().slice(0, 10)}.json"`,
+    'cache-control': 'private, no-store',
+  };
+  return new Response(row?.data ?? '{}', { headers });
+}
+
+function createHandler(instance) {
+  return instance.wrap(async (request, env) => {
+    const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/api/')) {
+      const user = await instance.getUser(request);
+      if (!user) return json({ error: 'Connexion requise.' }, 401);
+
+      try {
+        if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
+          return await handleBootstrap(request, env, user);
+        }
+        if (url.pathname === '/api/workspace' && request.method === 'PUT') {
+          return await handleSaveWorkspace(request, env, user);
+        }
+        if (url.pathname === '/api/files' && request.method === 'POST') {
+          return await handleUpload(request, env, user);
+        }
+        if (url.pathname.startsWith('/api/files/') && request.method === 'GET') {
+          return await handleDownload(request, env, user, url.pathname.slice('/api/files/'.length));
+        }
+        if (url.pathname === '/api/export' && request.method === 'GET') {
+          return await handleExport(env, user);
+        }
+        if (url.pathname === '/api/health') {
+          return json({ ok: true });
+        }
+        return json({ error: 'Route inconnue.' }, 404);
+      } catch (error) {
+        console.error('API error', url.pathname, error);
+        return json({ error: 'Erreur serveur.' }, 500);
+      }
+    }
+
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status === 404 && request.method === 'GET' && !/\.[a-z0-9]+$/i.test(url.pathname)) {
+      const indexUrl = new URL('/index.html', url);
+      return env.ASSETS.fetch(new Request(indexUrl, request));
+    }
+    return asset;
+  });
+}
+
+function setup(env) {
+  if (!auth) {
+    auth = createFreebuffAuth({
+      clientId: env.FREEBUFF_CLIENT_ID,
+      issuer: env.FREEBUFF_ISSUER,
+      baseUrl: env.APP_ORIGIN,
+      allowInsecureLocalhost: /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(env.APP_ORIGIN),
+    });
+  }
+  return createHandler(auth);
+}
+
+export default {
+  fetch(request, env) {
+    return setup(env)(request, env);
+  },
+};

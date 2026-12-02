@@ -66,6 +66,7 @@ export interface FileItem {
   updatedAt: string;
   description: string;
   dataUrl?: string;
+  remoteId?: string;
 }
 
 export interface Comment {
@@ -138,6 +139,7 @@ export interface FileInput {
   size: number;
   description: string;
   dataUrl?: string;
+  remoteId?: string;
 }
 
 export interface ActionResult {

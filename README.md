@@ -1,35 +1,62 @@
 # DesignCollab — Édition Bureau
 
-Espace de travail pour studio créatif : projets, tâches, fichiers et clients réunis dans une seule interface, en français.
+Espace de travail pour studio créatif : projets, tâches, fichiers et clients réunis dans une seule interface, en français. Les données sont partagées par toute l’équipe et enregistrées côté serveur.
 
 ## Fonctionnalités
 
-- **Tableau de bord** — statistiques, projets en cours, calendrier des échéances, activité de l'équipe.
+- **Connexion réelle** — Sign in with Freebuff (Google, GitHub ou Apple). Aucun mot de passe stocké.
+- **Tableau de bord** — statistiques, projets en cours, calendrier des échéances, activité de l’équipe.
 - **Projets** — cartes, progression, fiches détaillées avec commentaires et éléments liés.
-- **Tâches** — tableau kanban en trois colonnes, fiche de tâche avec statut, priorité et assignation.
-- **Fichiers** — bibliothèque par type, aperçu et détails.
+- **Tâches** — tableau kanban en trois colonnes, déplacement par glisser-déposer, fiche de tâche.
+- **Fichiers** — téléversement réel, aperçu des images, téléchargement des livrables.
 - **Clients** — répertoire, contacts et projets rattachés.
-- **Paramètres** — profil, préférences et déconnexion.
+- **Paramètres** — profil, préférences, export JSON des données et déconnexion.
+
+## Architecture
+
+| Couche | Technologie |
+| --- | --- |
+| Interface | React 18 + TypeScript, CSS écrit à la main (aucun framework UI) |
+| Build | Vite 5 pour le client, esbuild pour le Worker |
+| Serveur | Cloudflare Worker (`server/worker.js`) servi par Sites |
+| Données | D1 (espace de travail partagé, membres, fichiers) |
+| Fichiers | R2 (objets téléversés, 25 Mo max par fichier) |
+| Auth | `@freebuff/auth` — OIDC + PKCE, sans secret |
+
+Le Worker sert l’interface statique et expose une API :
+
+```
+GET    /api/bootstrap     profil, rôle, révision et données de l’espace
+PUT    /api/workspace     enregistrement (révision vérifiée, conflits en 409)
+POST   /api/files         téléversement (multipart)
+GET    /api/files/:id     téléchargement / aperçu
+GET    /api/export        export JSON complet
+GET    /api/health        sonde
+```
+
+Toute route `/api/*` exige une session : sans cookie valide la réponse est `401`. Les écritures vérifient l’origine (`isSameOriginRequest`) et renvoient `403` sinon. Chaque enregistrement porte un numéro de révision : une écriture concurrente reçoit `409` et le client recharge l’état serveur.
+
+Le premier visiteur à se connecter initialise l’espace avec le jeu de données de démonstration ; chaque compte est ensuite ajouté automatiquement à l’équipe (le premier devient administrateur).
 
 ## Démarrage
 
 ```bash
 npm install
-npm run dev      # http://127.0.0.1:5173
-npm run build    # vérification TypeScript + build de production
-npm run preview  # prévisualisation du build
+npm run dev:worker   # API + interface sur http://127.0.0.1:8787
+npm run dev          # UI seule avec rechargement à chaud (proxy vers 8787)
+npm run build        # TypeScript + build client + bundle Worker
 ```
 
-Compte de démonstration : `camille@designcollab.app` / `designcollab`
+`npm run dev:worker` construit le bundle du Worker puis démarre `wrangler dev` avec une base D1 et un bucket R2 locaux, et le client OIDC de développement (`wrangler.local.jsonc`). Les données locales vivent dans `.wrangler/` et se réinitialisent en supprimant ce dossier.
 
-## Stack
-
-React 18, TypeScript, Vite 5, CSS écrit à la main (aucun framework UI).
-
-## Données
-
-Aucun serveur ni base de données : les données vivent dans le `localStorage` du navigateur, donc chaque visiteur part du jeu de démonstration. Les données enregistrées sous l'ancienne clé `designcollab.data.v1` sont reprises automatiquement dans `designcollab.data.v2` au premier chargement.
+La connexion locale passe par `http://127.0.0.1:8787` : le client OIDC de développement est enregistré sur cette origine précise, pas sur le port 5173.
 
 ## Déploiement
 
-Le site est publié en statique sur Cloudflare Workers : `npm run build`, puis le dossier `dist` est servi par `worker.js` (voir `sites.json`).
+Le site est publié sur Cloudflare Workers via Sites : `npm run build`, puis le manifeste `sites.json` envoie `dist/` (interface) et `dist-worker/worker.js` (API). `spa` doit rester à `false` : les routes `/auth/freebuff/*` et les liens profonds doivent atteindre le Worker, sinon la couche d’assets les remplace par `index.html`. Les variables `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER` et `APP_ORIGIN` sont injectées au déploiement ; les liaisons `DB` et `FILES` sont provisionnées par environnement.
+
+## Limites connues
+
+- Pas de temps réel : les modifications des autres membres apparaissent au rechargement de la page.
+- Rôles : `owner` et `member` (écriture) sont gérés côté serveur ; aucune interface ne permet encore d’attribuer un rôle en lecture seule.
+- Les commentaires et l’activité sont partagés, mais il n’y a pas de notifications.

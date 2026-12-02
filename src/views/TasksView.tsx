@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type DragEvent } from 'react';
 import { CalendarDays, Plus } from 'lucide-react';
 import {
   dueInfo,
@@ -24,6 +24,16 @@ export function TasksView({
 }) {
   const { data, updateTaskStatus } = useApp();
   const [filter, setFilter] = useState<Filter>('toutes');
+  const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
+
+  function dropOn(status: TaskStatus, event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const id = event.dataTransfer.getData('text/plain') || dragTaskId;
+    if (id) updateTaskStatus(id, status);
+    setDragTaskId(null);
+    setOverColumn(null);
+  }
 
   const filters: Array<{ key: Filter; label: string }> = [
     { key: 'toutes', label: 'Toutes' },
@@ -81,7 +91,10 @@ export function TasksView({
         {COLUMNS.map((status) => {
           const columnTasks = tasks.filter((task) => task.status === status);
           return (
-            <section className="kanban-col" key={status}>
+            <section
+              className={`kanban-col${dragTaskId && overColumn === status ? ' drop-target' : ''}`}
+              key={status}
+            >
               <div className="kanban-head">
                 <div className="kanban-title">
                   {TASK_STATUS_LABEL[status]}
@@ -89,7 +102,17 @@ export function TasksView({
                 </div>
               </div>
 
-              <div className="kanban-cards">
+              <div
+                className="kanban-cards"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setOverColumn(status);
+                }}
+                onDragLeave={() =>
+                  setOverColumn((current) => (current === status ? null : current))
+                }
+                onDrop={(event) => dropOn(status, event)}
+              >
                 {columnTasks.map((task) => {
                   const project = data.projects.find(
                     (item) => item.id === task.projectId,
@@ -100,8 +123,18 @@ export function TasksView({
                   const due = dueInfo(task.dueDate, task.status === 'termine');
                   return (
                     <div
-                      className="task-card"
+                      className={`task-card${dragTaskId === task.id ? ' dragging' : ''}`}
                       key={task.id}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/plain', task.id);
+                        event.dataTransfer.effectAllowed = 'move';
+                        setDragTaskId(task.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragTaskId(null);
+                        setOverColumn(null);
+                      }}
                       {...cardButtonProps(() => onOpenTask(task.id))}
                     >
                       <div className="task-card-top">

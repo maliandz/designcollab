@@ -40,8 +40,14 @@ export function Sidebar({
   navigate: (view: View) => void;
   open: boolean;
 }) {
-  const { data } = useApp();
+  const { data, saveState, roleLabel } = useApp();
   const openTasks = data.tasks.filter((task) => task.status !== 'termine').length;
+  const syncLabel =
+    saveState === 'saving'
+      ? 'Synchronisation…'
+      : saveState === 'error'
+        ? 'Synchronisation interrompue'
+        : 'Données synchronisées';
 
   return (
     <aside className={`sidebar${open ? ' open' : ''}`} aria-label="Navigation principale">
@@ -101,10 +107,10 @@ export function Sidebar({
           <span className="nav-text">{SETTINGS_ITEM.label}</span>
         </button>
         <span
-          className="local-dot"
+          className={`local-dot sync-${saveState}`}
           role="status"
-          aria-label="Données locales actives"
-          title="Données locales actives · synchronisation à venir"
+          aria-label={`${syncLabel} · ${roleLabel}`}
+          title={`${syncLabel} · ${roleLabel}`}
         />
       </div>
     </aside>

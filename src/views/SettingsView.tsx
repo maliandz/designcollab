@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   Check,
+  Download,
   LogOut,
   MonitorSmartphone,
   Palette,
@@ -12,7 +13,8 @@ import { useApp } from '../store';
 import type { Density, Member } from '../types';
 
 export function SettingsView() {
-  const { data, me, account, updateProfile, updatePreferences, logout } = useApp();
+  const { data, me, user, roleLabel, updateProfile, updatePreferences, signOut, exportData } =
+    useApp();
   const [name, setName] = useState(me?.name ?? '');
   const [role, setRole] = useState(me?.role ?? '');
   const [email, setEmail] = useState(me?.email ?? '');
@@ -163,7 +165,7 @@ export function SettingsView() {
             <div className="settings-title">Préférences</div>
             <p className="settings-sub">
               Ajustez l’affichage de votre espace de travail. Les préférences sont
-              conservées sur cet appareil.
+              partagées avec l’équipe.
             </p>
           </div>
           <div className="settings-body">
@@ -233,14 +235,21 @@ export function SettingsView() {
                   <ShieldCheck size={14} />
                   Compte
                 </span>
-                <span className="meta-value">{account?.email ?? '—'}</span>
+                <span className="meta-value">{user?.email ?? '—'}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-label">
+                  <ShieldCheck size={14} />
+                  Rôle
+                </span>
+                <span className="meta-value">{roleLabel}</span>
               </div>
               <div className="meta-row">
                 <span className="meta-label">
                   <MonitorSmartphone size={14} />
                   Stockage
                 </span>
-                <span className="meta-value">Local à l’appareil</span>
+                <span className="meta-value">Synchronisé (D1 + R2)</span>
               </div>
               <div className="meta-row">
                 <span className="meta-label">
@@ -252,8 +261,16 @@ export function SettingsView() {
             </div>
             <button
               type="button"
+              className="btn btn-secondary btn-block"
+              onClick={exportData}
+            >
+              <Download size={15} />
+              Exporter les données (JSON)
+            </button>
+            <button
+              type="button"
               className="btn btn-outline-danger btn-block"
-              onClick={logout}
+              onClick={signOut}
             >
               <LogOut size={15} />
               Se déconnecter
@@ -285,7 +302,7 @@ export function SettingsView() {
               </div>
               <div className="about-row">
                 <span>Données</span>
-                <strong>Démo + session locale</strong>
+                <strong>Synchronisées · D1 + R2</strong>
               </div>
             </div>
 
@@ -301,9 +318,9 @@ export function SettingsView() {
               <ShieldCheck size={14} />
               <span>
                 Pour signaler un problème ou proposer une amélioration, contactez
-                l’équipe DesignCollab. Les données de démonstration sont conservées
-                localement et peuvent être réinitialisées en vidant le stockage du
-                navigateur.
+                l’équipe DesignCollab. Les projets, tâches et fichiers sont enregistrés
+                côté serveur et partagés par tout le studio ; l’export JSON permet d’en
+                conserver une copie.
               </span>
             </div>
           </div>

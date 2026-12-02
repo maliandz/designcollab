@@ -1,0 +1,22 @@
+{
+  "name": "designcollab-local",
+  "main": "./dist-worker/worker.js",
+  "compatibility_date": "2026-12-02",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "FREEBUFF_CLIENT_ID": "25f20824-020e-40b7-b71c-b47b598de1f6",
+    "FREEBUFF_ISSUER": "https://freebuff.com/oidc",
+    "APP_ORIGIN": "http://127.0.0.1:8787"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "designcollab-local",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "designcollab-files" }]
+}

@@ -24,7 +24,7 @@ function activeSectionFor(view: View): string {
 }
 
 export default function App() {
-  const { data, me } = useApp();
+  const { data, me, status, reload } = useApp();
   const [view, setView] = useState<View>({ name: 'dashboard' });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
@@ -36,7 +36,29 @@ export default function App() {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [view]);
 
-  if (!me) {
+  if (status === 'loading') {
+    return (
+      <div className="app-loading" role="status">
+        <span className="app-loading-mark">
+          <span className="spinner" aria-hidden="true" />
+        </span>
+        Chargement de l’espace de travail…
+      </div>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="app-loading" role="alert">
+        Impossible de joindre l’espace de travail.
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void reload()}>
+          Réessayer
+        </button>
+      </div>
+    );
+  }
+
+  if (status === 'signed-out' || !me) {
     return <AuthView />;
   }
 

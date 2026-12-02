@@ -6,10 +6,13 @@
   "description": "DesignCollab — Édition Bureau, gestion de projets créatifs collaboratifs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-worker.mjs",
+    "build:worker": "node scripts/build-worker.mjs",
+    "dev:worker": "node scripts/build-worker.mjs && wrangler dev --config wrangler.local.jsonc --port 8787 --ip 127.0.0.1",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "@freebuff/auth": "^0.1.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -18,7 +21,9 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.28.2",
     "typescript": "^5.6.3",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "wrangler": "^4.170.0"
   }
 }

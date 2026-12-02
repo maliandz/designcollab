@@ -359,7 +359,7 @@ export function FileModal({
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
-  const { data, createFile } = useApp();
+  const { data, createFile, uploadFile } = useApp();
   const [name, setName] = useState('');
   const [fileName, setFileName] = useState('');
   const [fileSize, setFileSize] = useState(0);
@@ -368,28 +368,22 @@ export function FileModal({
     defaultProjectId ?? data.projects[0]?.id ?? '',
   );
   const [description, setDescription] = useState('');
-  const [dataUrl, setDataUrl] = useState<string | undefined>(undefined);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
     if (!selected) return;
-    const detected = fileKindFromName(selected.name, selected.type);
+    setSelectedFile(selected);
     setFileName(selected.name);
     setFileSize(selected.size);
-    setKind(detected);
+    setKind(fileKindFromName(selected.name, selected.type));
     setName(selected.name);
-    setDataUrl(undefined);
-    if (detected === 'image' && selected.size <= 400_000) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') setDataUrl(reader.result);
-      };
-      reader.readAsDataURL(selected);
-    }
+    setError('');
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const finalName = name.trim() || fileName;
     if (!finalName) {
@@ -400,15 +394,35 @@ export function FileModal({
       setError('Sélectionnez le projet de destination.');
       return;
     }
-    const id = createFile({
-      name: finalName,
-      projectId,
-      kind,
-      size: fileSize,
-      description,
-      dataUrl,
-    });
-    onCreated(id);
+    setBusy(true);
+    try {
+      if (selectedFile) {
+        const id = await uploadFile(selectedFile, {
+          name: finalName,
+          projectId,
+          kind,
+          description,
+        });
+        onCreated(id);
+        return;
+      }
+      const id = createFile({
+        name: finalName,
+        projectId,
+        kind,
+        size: fileSize,
+        description,
+      });
+      onCreated(id);
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : 'Téléversement impossible.',
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -421,9 +435,14 @@ export function FileModal({
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
             Annuler
           </button>
-          <button type="submit" form="file-form" className="btn btn-primary btn-sm">
+          <button
+            type="submit"
+            form="file-form"
+            className="btn btn-primary btn-sm"
+            disabled={busy}
+          >
             <UploadCloud size={15} />
-            Importer
+            {busy ? 'Envoi…' : 'Importer'}
           </button>
         </>
       }

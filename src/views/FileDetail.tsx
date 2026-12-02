@@ -1,4 +1,5 @@
 import {
+  ArrowDownToLine,
   ChevronLeft,
   FileQuestion,
   FolderKanban,
@@ -82,6 +83,17 @@ export function FileDetail({
           </div>
         </div>
         <div className="detail-actions">
+          {file.remoteId && (
+            <a
+              className="btn btn-primary"
+              href={`/api/files/${file.remoteId}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ArrowDownToLine size={16} />
+              Télécharger
+            </a>
+          )}
           {project && (
             <button
               type="button"

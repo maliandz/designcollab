@@ -3,13 +3,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { TASK_STATUS_LABEL, uid } from './lib';
+import { fileKindFromName, TASK_STATUS_LABEL, uid } from './lib';
 import { createSeedData } from './seed';
 import type {
-  Account,
   ActionResult,
   Activity,
   ActivityKind,
@@ -26,21 +26,47 @@ import type {
   TaskStatus,
 } from './types';
 
-const DATA_KEY = 'designcollab.data.v2';
-const LEGACY_DATA_KEYS = ['designcollab.data.v1'];
-const SESSION_KEY = 'designcollab.session.v1';
+export type SessionStatus = 'loading' | 'ready' | 'signed-out' | 'error';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SAVE_DELAY = 600;
+
+const EMPTY_DATA: AppData = {
+  accounts: [],
+  members: [],
+  clients: [],
+  projects: [],
+  tasks: [],
+  files: [],
+  comments: [],
+  activity: [],
+  preferences: { density: 'confort', notifications: true },
+};
+
+interface WorkspaceUser {
+  sub: string;
+  name?: string | null;
+  email?: string | null;
+  picture?: string | null;
+}
 
 interface AppContextValue {
   data: AppData;
-  account: Account | null;
   me: Member | null;
-  login: (email: string, password: string) => ActionResult;
-  signup: (name: string, email: string, password: string) => ActionResult;
-  logout: () => void;
+  user: WorkspaceUser | null;
+  role: string;
+  roleLabel: string;
+  status: SessionStatus;
+  saveState: SaveState;
+  signIn: () => void;
+  signOut: () => void;
+  exportData: () => void;
+  reload: () => Promise<void>;
   createProject: (input: ProjectInput) => string;
   createTask: (input: TaskInput) => string;
   createFile: (input: FileInput) => string;
+  uploadFile: (file: File, input: Omit<FileInput, 'size'>) => Promise<string>;
   updateTaskStatus: (id: string, status: TaskStatus) => void;
   addComment: (targetType: TargetType, targetId: string, body: string) => void;
   updateProfile: (patch: {
@@ -53,35 +79,6 @@ interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
-
-function readStoredData(key: string): AppData | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AppData;
-    if (
-      parsed &&
-      Array.isArray(parsed.projects) &&
-      Array.isArray(parsed.tasks) &&
-      Array.isArray(parsed.files) &&
-      Array.isArray(parsed.accounts) &&
-      parsed.preferences
-    ) {
-      return parsed;
-    }
-  } catch (error) {
-    console.warn(`DesignCollab : données locales illisibles (${key}).`, error);
-  }
-  return null;
-}
-
-function loadData(): AppData {
-  for (const key of [DATA_KEY, ...LEGACY_DATA_KEYS]) {
-    const stored = readStoredData(key);
-    if (stored) return stored;
-  }
-  return createSeedData();
-}
 
 function makeActivity(
   memberId: string,
@@ -110,119 +107,151 @@ function targetLabel(data: AppData, type: TargetType, targetId: string): string 
   return `la tâche « ${task?.title ?? 'inconnue'} »`;
 }
 
+function seedForServer(): AppData {
+  const seeded = createSeedData();
+  return { ...seeded, accounts: [] };
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<AppData>(loadData);
-  const [sessionId, setSessionId] = useState<string | null>(() => {
+  const [data, setData] = useState<AppData>(EMPTY_DATA);
+  const [status, setStatus] = useState<SessionStatus>('loading');
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [user, setUser] = useState<WorkspaceUser | null>(null);
+  const [sessionMember, setSessionMember] = useState<Member | null>(null);
+  const [role, setRole] = useState('member');
+  const [roleLabel, setRoleLabel] = useState("Membre de l'équipe");
+
+  const dataRef = useRef<AppData>(EMPTY_DATA);
+  const revRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+  const memberRef = useRef<Member | null>(null);
+  const savingRef = useRef<Promise<void> | null>(null);
+
+  function applyData(next: AppData) {
+    dataRef.current = next;
+    setData(next);
+  }
+
+  async function persist(next: AppData) {
+    setSaveState('saving');
     try {
-      return localStorage.getItem(SESSION_KEY);
+      const response = await fetch('/api/workspace', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ data: next, rev: revRef.current }),
+      });
+      if (response.status === 401) {
+        setStatus('signed-out');
+        setSaveState('error');
+        return;
+      }
+      if (response.status === 409) {
+        await reload();
+        return;
+      }
+      if (!response.ok) {
+        setSaveState('error');
+        return;
+      }
+      const body = (await response.json()) as { rev: number };
+      revRef.current = body.rev;
+      setSaveState('saved');
     } catch {
-      return null;
+      setSaveState('error');
     }
-  });
+  }
+
+  function scheduleSave(next: AppData) {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      savingRef.current = persist(next);
+    }, SAVE_DELAY);
+  }
+
+  function mutate(updater: (prev: AppData) => AppData) {
+    const next = updater(dataRef.current);
+    applyData(next);
+    scheduleSave(next);
+  }
+
+  async function reload() {
+    try {
+      const response = await fetch('/api/bootstrap', {
+        headers: { accept: 'application/json' },
+      });
+      if (response.status === 401) {
+        setStatus('signed-out');
+        return;
+      }
+      if (!response.ok) throw new Error('bootstrap failed');
+      const body = await response.json();
+      revRef.current = body.rev ?? 0;
+      setUser(body.user ?? null);
+      setSessionMember(body.member ?? null);
+      setRole(body.membership?.role ?? 'member');
+      setRoleLabel(body.membership?.label ?? "Membre de l'équipe");
+
+      if (!body.data) {
+        const seeded = seedForServer();
+        applyData(seeded);
+        setStatus('ready');
+        await persist(seeded);
+        return;
+      }
+      applyData({ ...(body.data as AppData), accounts: [] });
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  }
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DATA_KEY, JSON.stringify(data));
-    } catch (error) {
-      console.warn('DesignCollab : stockage local indisponible.', error);
-    }
-  }, [data]);
+    void reload();
+  }, []);
 
-  const account = data.accounts.find((item) => item.id === sessionId) ?? null;
-  const me =
-    (account && data.members.find((item) => item.id === account.memberId)) || null;
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (timerRef.current && dataRef.current) {
+        void fetch('/api/workspace', {
+          method: 'PUT',
+          keepalive: true,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ data: dataRef.current, rev: revRef.current }),
+        });
+      }
+    };
+  }, []);
+
+  const me = useMemo(() => {
+    if (!sessionMember) return null;
+    return data.members.find((item) => item.id === sessionMember.id) ?? sessionMember;
+  }, [data.members, sessionMember]);
+
+  memberRef.current = me ?? sessionMember;
 
   const value = useMemo<AppContextValue>(() => {
-    const actorId = me?.id ?? 'm1';
-
-    function startSession(accountId: string) {
-      setSessionId(accountId);
-      try {
-        localStorage.setItem(SESSION_KEY, accountId);
-      } catch {
-        /* session courante uniquement */
-      }
+    function actorId() {
+      return memberRef.current?.id ?? 'm1';
     }
 
-    function login(email: string, password: string): ActionResult {
-      const normalized = email.trim().toLowerCase();
-      if (!normalized || !password) {
-        return {
-          ok: false,
-          error: 'Renseignez votre e-mail et votre mot de passe.',
-        };
-      }
-      const found = data.accounts.find(
-        (item) => item.email.toLowerCase() === normalized,
+    function signIn() {
+      const returnTo = `${window.location.pathname}${window.location.search}`;
+      window.location.assign(
+        `/auth/freebuff/signin?returnTo=${encodeURIComponent(returnTo || '/')}`,
       );
-      if (!found || found.password !== password) {
-        return { ok: false, error: 'E-mail ou mot de passe incorrect.' };
-      }
-      startSession(found.id);
-      return { ok: true };
     }
 
-    function signup(name: string, email: string, password: string): ActionResult {
-      const cleanName = name.trim();
-      const cleanEmail = email.trim().toLowerCase();
-      if (cleanName.length < 2) {
-        return { ok: false, error: 'Indiquez votre nom complet.' };
-      }
-      if (!EMAIL_RE.test(cleanEmail)) {
-        return { ok: false, error: 'Cette adresse e-mail n’est pas valide.' };
-      }
-      if (password.length < 6) {
-        return {
-          ok: false,
-          error: 'Le mot de passe doit contenir au moins 6 caractères.',
-        };
-      }
-      if (
-        data.accounts.some(
-          (item) => item.email.toLowerCase() === cleanEmail,
-        )
-      ) {
-        return {
-          ok: false,
-          error: 'Un compte existe déjà avec cette adresse e-mail.',
-        };
-      }
-
-      const memberId = uid('m');
-      const newMember: Member = {
-        id: memberId,
-        name: cleanName,
-        role: "Membre de l'équipe",
-        email: cleanEmail,
-        color: '#191716',
-      };
-      const newAccount: Account = {
-        id: uid('acc'),
-        memberId,
-        email: cleanEmail,
-        password,
-      };
-
-      setData((prev) => ({
-        ...prev,
-        members: [...prev.members, newMember],
-        accounts: [...prev.accounts, newAccount],
-        activity: [
-          makeActivity(memberId, 'client', "a rejoint l'espace de travail"),
-          ...prev.activity,
-        ],
-      }));
-      startSession(newAccount.id);
-      return { ok: true };
+    function signOut() {
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = '/auth/freebuff/signout';
+      document.body.appendChild(form);
+      form.submit();
     }
 
-    function logout() {
-      setSessionId(null);
-      try {
-        localStorage.removeItem(SESSION_KEY);
-      } catch {
-        /* ignore */
-      }
+    function exportData() {
+      window.location.assign('/api/export');
     }
 
     function createProject(input: ProjectInput): string {
@@ -237,11 +266,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         team: input.team,
         createdAt: new Date().toISOString(),
       };
-      setData((prev) => ({
+      mutate((prev) => ({
         ...prev,
         projects: [project, ...prev.projects],
         activity: [
-          makeActivity(actorId, 'project', `a créé le projet « ${project.name} »`),
+          makeActivity(actorId(), 'project', `a créé le projet « ${project.name} »`),
           ...prev.activity,
         ],
       }));
@@ -260,11 +289,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         status: 'a-faire',
         createdAt: new Date().toISOString(),
       };
-      setData((prev) => ({
+      mutate((prev) => ({
         ...prev,
         tasks: [task, ...prev.tasks],
         activity: [
-          makeActivity(actorId, 'task', `a créé la tâche « ${task.title} »`),
+          makeActivity(actorId(), 'task', `a créé la tâche « ${task.title} »`),
           ...prev.activity,
         ],
       }));
@@ -273,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     function createFile(input: FileInput): string {
       const id = uid('fil');
-      setData((prev) => ({
+      mutate((prev) => ({
         ...prev,
         files: [
           {
@@ -282,7 +311,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             projectId: input.projectId,
             kind: input.kind,
             size: input.size,
-            ownerId: actorId,
+            ownerId: actorId(),
             updatedAt: new Date().toISOString(),
             description: input.description.trim(),
             dataUrl: input.dataUrl,
@@ -290,15 +319,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...prev.files,
         ],
         activity: [
-          makeActivity(actorId, 'file', `a importé le fichier « ${input.name.trim()} »`),
+          makeActivity(actorId(), 'file', `a importé le fichier « ${input.name.trim()} »`),
           ...prev.activity,
         ],
       }));
       return id;
     }
 
+    async function uploadFile(
+      file: File,
+      input: Omit<FileInput, 'size'>,
+    ): Promise<string> {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('projectId', input.projectId);
+      const response = await fetch('/api/files', { method: 'POST', body: form });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? 'Téléversement impossible.');
+      }
+      const uploaded = (await response.json()) as {
+        id: string;
+        name: string;
+        size: number;
+        contentType: string;
+      };
+      const kind = fileKindFromName(file.name, file.type) ?? input.kind;
+      return createFile({
+        name: input.name,
+        projectId: input.projectId,
+        kind: input.kind ?? kind,
+        size: uploaded.size,
+        description: input.description,
+        dataUrl: uploaded.contentType.startsWith('image/')
+          ? `/api/files/${uploaded.id}`
+          : undefined,
+        remoteId: uploaded.id,
+      });
+    }
+
     function updateTaskStatus(id: string, status: TaskStatus) {
-      setData((prev) => {
+      mutate((prev) => {
         const task = prev.tasks.find((item) => item.id === id);
         if (!task || task.status === status) return prev;
         return {
@@ -306,36 +367,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
           tasks: prev.tasks.map((item) =>
             item.id === id ? { ...item, status } : item,
           ),
-          activity: me
-            ? [
-                makeActivity(
-                  me.id,
-                  'task',
-                  `a déplacé la tâche « ${task.title} » vers « ${TASK_STATUS_LABEL[status]} »`,
-                ),
-                ...prev.activity,
-              ]
-            : prev.activity,
+          activity: [
+            makeActivity(
+              actorId(),
+              'task',
+              `a déplacé la tâche « ${task.title} » vers « ${TASK_STATUS_LABEL[status]} »`,
+            ),
+            ...prev.activity,
+          ],
         };
       });
     }
 
     function addComment(type: TargetType, targetId: string, body: string) {
       const clean = body.trim();
-      if (!clean || !me) return;
+      if (!clean) return;
       const comment: Comment = {
         id: uid('cm'),
         targetType: type,
         targetId,
-        authorId: me.id,
+        authorId: actorId(),
         body: clean,
         createdAt: new Date().toISOString(),
       };
-      setData((prev) => ({
+      mutate((prev) => ({
         ...prev,
         comments: [...prev.comments, comment],
         activity: [
-          makeActivity(me.id, 'comment', `a commenté ${targetLabel(prev, type, targetId)}`),
+          makeActivity(
+            actorId(),
+            'comment',
+            `a commenté ${targetLabel(prev, type, targetId)}`,
+          ),
           ...prev.activity,
         ],
       }));
@@ -347,41 +410,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
       email: string;
       color: string;
     }): ActionResult {
-      if (!me || !account) {
+      const current = memberRef.current;
+      if (!current) {
         return { ok: false, error: 'Session expirée, reconnectez-vous.' };
       }
       const name = patch.name.trim();
-      const email = patch.email.trim().toLowerCase();
+      const email = patch.email.trim();
       if (name.length < 2) {
         return { ok: false, error: 'Indiquez votre nom complet.' };
       }
-      if (!EMAIL_RE.test(email)) {
+      if (email && !EMAIL_RE.test(email)) {
         return { ok: false, error: 'Cette adresse e-mail n’est pas valide.' };
       }
-      if (
-        data.accounts.some(
-          (item) =>
-            item.id !== account.id && item.email.toLowerCase() === email,
-        )
-      ) {
-        return { ok: false, error: 'Cette adresse e-mail est déjà utilisée.' };
-      }
-      setData((prev) => ({
+      mutate((prev) => ({
         ...prev,
         members: prev.members.map((item) =>
-          item.id === me.id
+          item.id === current.id
             ? { ...item, name, email, color: patch.color, role: patch.role.trim() }
             : item,
-        ),
-        accounts: prev.accounts.map((item) =>
-          item.id === account.id ? { ...item, email } : item,
         ),
       }));
       return { ok: true };
     }
 
     function updatePreferences(patch: Partial<Preferences>) {
-      setData((prev) => ({
+      mutate((prev) => ({
         ...prev,
         preferences: { ...prev.preferences, ...patch },
       }));
@@ -389,20 +442,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     return {
       data,
-      account,
       me,
-      login,
-      signup,
-      logout,
+      user,
+      role,
+      roleLabel,
+      status,
+      saveState,
+      signIn,
+      signOut,
+      exportData,
+      reload,
       createProject,
       createTask,
       createFile,
+      uploadFile,
       updateTaskStatus,
       addComment,
       updateProfile,
       updatePreferences,
     };
-  }, [data, account, me]);
+  }, [data, me, user, role, roleLabel, status, saveState]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
