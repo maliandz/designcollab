@@ -5,3 +5,5 @@ dist
 .cloud-attachments
 .DS_Store
 *.log
+wrangler.local.jsonc
+.wrangler
