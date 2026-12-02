@@ -12,6 +12,7 @@ import { Dashboard } from './views/Dashboard';
 import { FileDetail } from './views/FileDetail';
 import { FilesView } from './views/FilesView';
 import { ProjectDetail } from './views/ProjectDetail';
+import { PendingView } from './views/PendingView';
 import { ProjectsView } from './views/ProjectsView';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
@@ -56,6 +57,10 @@ export default function App() {
         </button>
       </div>
     );
+  }
+
+  if (status === 'pending') {
+    return <PendingView />;
   }
 
   if (status === 'signed-out' || !me) {

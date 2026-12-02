@@ -5,6 +5,7 @@ Espace de travail pour studio créatif : projets, tâches, fichiers et clients r
 ## Fonctionnalités
 
 - **Connexion réelle** — Sign in with Freebuff (Google, GitHub ou Apple). Aucun mot de passe stocké.
+- **Accès sur approbation** — Un nouveau compte n’obtient aucun accès tant qu’un administrateur ne l’a pas approuvé depuis Paramètres → Membres ; un accès peut être révoqué à tout moment.
 - **Tableau de bord** — statistiques, projets en cours, calendrier des échéances, activité de l’équipe.
 - **Projets** — cartes, progression, fiches détaillées avec commentaires et éléments liés.
 - **Tâches** — tableau kanban en trois colonnes, déplacement par glisser-déposer, fiche de tâche.
@@ -31,12 +32,14 @@ PUT    /api/workspace     enregistrement (révision vérifiée, conflits en 409)
 POST   /api/files         téléversement (multipart)
 GET    /api/files/:id     téléchargement / aperçu
 GET    /api/export        export JSON complet
+GET    /api/members       comptes du studio et leur statut (administrateur)
+POST   /api/members/action approuver ou révoquer un compte (administrateur)
 GET    /api/health        sonde
 ```
 
-Toute route `/api/*` exige une session : sans cookie valide la réponse est `401`. Les écritures vérifient l’origine (`isSameOriginRequest`) et renvoient `403` sinon. Chaque enregistrement porte un numéro de révision : une écriture concurrente reçoit `409` et le client recharge l’état serveur.
+Toute route `/api/*` exige une session : sans cookie valide la réponse est `401`. Un compte dont l’accès est `pending` reçoit `403` sur toutes les routes de données et une page d’attente dans l’interface ; le premier compte du studio devient administrateur et actif. Les écritures vérifient l’origine (`isSameOriginRequest`) et renvoient `403` sinon. Chaque enregistrement porte un numéro de révision : une écriture concurrente reçoit `409` et le client recharge l’état serveur.
 
-Le premier visiteur à se connecter initialise l’espace avec le jeu de données de démonstration ; chaque compte est ensuite ajouté automatiquement à l’équipe (le premier devient administrateur).
+Le premier visiteur à se connecter initialise l’espace avec le jeu de données de démonstration et devient administrateur. Les comptes suivants restent en attente jusqu’à approbation ; une fois approuvés ils apparaissent dans l’équipe du studio à leur prochaine connexion, et disparaissent si leur accès est révoqué.
 
 ## Démarrage
 
@@ -58,5 +61,6 @@ Le site est publié sur Cloudflare Workers via Sites : `npm run build`, puis le 
 ## Limites connues
 
 - Pas de temps réel : les modifications des autres membres apparaissent au rechargement de la page.
-- Rôles : `owner` et `member` (écriture) sont gérés côté serveur ; aucune interface ne permet encore d’attribuer un rôle en lecture seule.
+- Rôles : `owner` et `member` sont gérés côté serveur ; le statut `viewer` (lecture seule) existe dans le contrôle d’écriture mais aucune interface ne permet encore de l’attribuer.
+- Les invitations ne sont pas envoyées par e-mail : la personne se connecte, puis un administrateur approuve son compte.
 - Les commentaires et l’activité sont partagés, mais il n’y a pas de notifications.

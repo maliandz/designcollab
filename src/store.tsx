@@ -26,7 +26,7 @@ import type {
   TaskStatus,
 } from './types';
 
-export type SessionStatus = 'loading' | 'ready' | 'signed-out' | 'error';
+export type SessionStatus = 'loading' | 'ready' | 'pending' | 'signed-out' | 'error';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -49,6 +49,16 @@ interface WorkspaceUser {
   name?: string | null;
   email?: string | null;
   picture?: string | null;
+}
+
+export interface StudioAccount {
+  user_sub: string;
+  name: string | null;
+  email: string | null;
+  role: string;
+  status: 'active' | 'pending';
+  created_at: string;
+  last_seen_at: string;
 }
 
 interface AppContextValue {
@@ -76,6 +86,12 @@ interface AppContextValue {
     color: string;
   }) => ActionResult;
   updatePreferences: (patch: Partial<Preferences>) => void;
+  accounts: StudioAccount[];
+  loadMembers: () => Promise<void>;
+  setMemberStatus: (
+    sub: string,
+    action: 'approve' | 'revoke',
+  ) => Promise<ActionResult>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -120,6 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessionMember, setSessionMember] = useState<Member | null>(null);
   const [role, setRole] = useState('member');
   const [roleLabel, setRoleLabel] = useState("Membre de l'équipe");
+  const [accounts, setAccounts] = useState<StudioAccount[]>([]);
 
   const dataRef = useRef<AppData>(EMPTY_DATA);
   const revRef = useRef(0);
@@ -187,6 +204,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const body = await response.json();
       revRef.current = body.rev ?? 0;
       setUser(body.user ?? null);
+
+      if (body.pending) {
+        setSessionMember(null);
+        setRole(body.membership?.role ?? 'member');
+        setRoleLabel("En attente d'approbation");
+        setStatus('pending');
+        return;
+      }
+
       setSessionMember(body.member ?? null);
       setRole(body.membership?.role ?? 'member');
       setRoleLabel(body.membership?.label ?? "Membre de l'équipe");
@@ -315,6 +341,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             updatedAt: new Date().toISOString(),
             description: input.description.trim(),
             dataUrl: input.dataUrl,
+            remoteId: input.remoteId,
           },
           ...prev.files,
         ],
@@ -440,6 +467,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
     }
 
+    async function loadMembers() {
+      const response = await fetch('/api/members', {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return;
+      const body = (await response.json()) as { members?: StudioAccount[] };
+      setAccounts(body.members ?? []);
+    }
+
+    async function setMemberStatus(
+      sub: string,
+      action: 'approve' | 'revoke',
+    ): Promise<ActionResult> {
+      const response = await fetch('/api/members/action', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sub, action }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        return { ok: false, error: body.error ?? 'Action impossible.' };
+      }
+      await loadMembers();
+      await reload();
+      return { ok: true };
+    }
+
     return {
       data,
       me,
@@ -460,8 +514,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addComment,
       updateProfile,
       updatePreferences,
+      accounts,
+      loadMembers,
+      setMemberStatus,
     };
-  }, [data, me, user, role, roleLabel, status, saveState]);
+  }, [data, me, user, role, roleLabel, status, saveState, accounts]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

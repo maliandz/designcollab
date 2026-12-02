@@ -23,7 +23,8 @@ function json(body, status = 200) {
 
 function ensureSchema(env) {
   if (!schemaReady) {
-    schemaReady = env.DB.batch([
+    schemaReady = (async () => {
+      await env.DB.batch([
       env.DB.prepare(
         `CREATE TABLE IF NOT EXISTS workspace (
            id TEXT PRIMARY KEY,
@@ -39,6 +40,7 @@ function ensureSchema(env) {
            name TEXT,
            picture TEXT,
            role TEXT NOT NULL,
+           status TEXT NOT NULL DEFAULT 'pending',
            created_at TEXT NOT NULL,
            last_seen_at TEXT NOT NULL
          )`,
@@ -55,7 +57,16 @@ function ensureSchema(env) {
            uploaded_at TEXT NOT NULL
          )`,
       ),
-    ]).catch((error) => {
+      ]);
+      // Databases created before approval existed keep their members active.
+      try {
+        await env.DB.prepare(
+          "ALTER TABLE membership ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
+        ).run();
+      } catch {
+        /* column already present */
+      }
+    })().catch((error) => {
       schemaReady = undefined;
       throw error;
     });
@@ -119,11 +130,23 @@ async function getMembership(env, user) {
     return { ...existing, email: user.email ?? existing.email, name: user.name ?? existing.name };
   }
   const total = await env.DB.prepare('SELECT COUNT(*) AS total FROM membership').first();
-  const role = Number(total?.total ?? 0) === 0 ? 'owner' : 'member';
+  const firstAccount = Number(total?.total ?? 0) === 0;
+  const role = firstAccount ? 'owner' : 'member';
+  // Anyone without an invitation starts pending: no data, no writes.
+  const status = firstAccount ? 'active' : 'pending';
   await env.DB.prepare(
-    'INSERT INTO membership (user_sub, email, name, picture, role, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO membership (user_sub, email, name, picture, role, status, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   )
-    .bind(user.sub, user.email ?? null, user.name ?? null, user.picture ?? null, role, now, now)
+    .bind(
+      user.sub,
+      user.email ?? null,
+      user.name ?? null,
+      user.picture ?? null,
+      role,
+      status,
+      now,
+      now,
+    )
     .run();
   return {
     user_sub: user.sub,
@@ -131,6 +154,7 @@ async function getMembership(env, user) {
     name: user.name ?? null,
     picture: user.picture ?? null,
     role,
+    status,
     created_at: now,
     last_seen_at: now,
   };
@@ -159,6 +183,22 @@ async function readWorkspace(env) {
 async function handleBootstrap(request, env, user) {
   await ensureSchema(env);
   const membership = await getMembership(env, user);
+
+  if (membership.status !== 'active') {
+    return json({
+      pending: true,
+      user: {
+        sub: user.sub,
+        name: user.name ?? null,
+        email: user.email ?? null,
+        picture: user.picture ?? null,
+      },
+      membership: { role: membership.role, status: membership.status },
+      rev: 0,
+      data: null,
+    });
+  }
+
   const row = await readWorkspace(env);
 
   if (!row) {
@@ -295,6 +335,72 @@ async function handleDownload(request, env, user, id) {
   return new Response(object.body, { headers });
 }
 
+async function handleMembers(env, user) {
+  const membership = await getMembership(env, user);
+  if (membership.role !== 'owner' || membership.status !== 'active') {
+    return json({ error: 'Réservé à l’administrateur.' }, 403);
+  }
+  const rows = await env.DB.prepare(
+    'SELECT user_sub, name, email, role, status, created_at, last_seen_at FROM membership ORDER BY status ASC, created_at ASC',
+  ).all();
+  return json({ members: rows.results ?? [] });
+}
+
+async function handleMemberAction(request, env, user) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  const membership = await getMembership(env, user);
+  if (membership.role !== 'owner' || membership.status !== 'active') {
+    return json({ error: 'Réservé à l’administrateur.' }, 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+  const sub = String(body?.sub ?? '');
+  const action = body?.action === 'revoke' ? 'revoke' : 'approve';
+  if (!sub) return json({ error: 'Compte manquant.' }, 400);
+  if (sub === user.sub) {
+    return json({ error: 'Vous ne pouvez pas modifier votre propre accès.' }, 400);
+  }
+
+  const target = await env.DB.prepare('SELECT * FROM membership WHERE user_sub = ?')
+    .bind(sub)
+    .first();
+  if (!target) return json({ error: 'Compte introuvable.' }, 404);
+  if (target.role === 'owner') {
+    return json({ error: 'Un administrateur ne peut pas être révoqué.' }, 400);
+  }
+
+  const status = action === 'approve' ? 'active' : 'pending';
+  await env.DB.prepare('UPDATE membership SET status = ? WHERE user_sub = ?')
+    .bind(status, sub)
+    .run();
+
+  // A revoked account disappears from the studio roster.
+  if (status === 'pending') {
+    const row = await readWorkspace(env);
+    if (row) {
+      const data = JSON.parse(row.data);
+      const memberKey = memberIdFor(sub);
+      if (Array.isArray(data.members) && data.members.some((item) => item.id === memberKey)) {
+        data.members = data.members.filter((item) => item.id !== memberKey);
+        await env.DB.prepare(
+          'UPDATE workspace SET data = ?, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ?',
+        )
+          .bind(JSON.stringify(data), new Date().toISOString(), STUDIO_ID, row.rev)
+          .run();
+      }
+    }
+  }
+
+  return json({ ok: true, sub, status });
+}
+
 async function handleExport(env, user) {
   await ensureSchema(env);
   const row = await readWorkspace(env);
@@ -318,6 +424,22 @@ function createHandler(instance) {
         if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
           return await handleBootstrap(request, env, user);
         }
+        if (url.pathname === '/api/health') {
+          return json({ ok: true });
+        }
+
+        // Pending accounts read nothing and write nothing until approved.
+        const membership = await getMembership(env, user);
+        if (membership.status !== 'active') {
+          return json({ error: 'Compte en attente d’approbation.' }, 403);
+        }
+
+        if (url.pathname === '/api/members' && request.method === 'GET') {
+          return await handleMembers(env, user);
+        }
+        if (url.pathname === '/api/members/action' && request.method === 'POST') {
+          return await handleMemberAction(request, env, user);
+        }
         if (url.pathname === '/api/workspace' && request.method === 'PUT') {
           return await handleSaveWorkspace(request, env, user);
         }
@@ -329,9 +451,6 @@ function createHandler(instance) {
         }
         if (url.pathname === '/api/export' && request.method === 'GET') {
           return await handleExport(env, user);
-        }
-        if (url.pathname === '/api/health') {
-          return json({ ok: true });
         }
         return json({ error: 'Route inconnue.' }, 404);
       } catch (error) {

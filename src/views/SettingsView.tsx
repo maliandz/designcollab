@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   Download,
@@ -13,14 +13,43 @@ import { useApp } from '../store';
 import type { Density, Member } from '../types';
 
 export function SettingsView() {
-  const { data, me, user, roleLabel, updateProfile, updatePreferences, signOut, exportData } =
-    useApp();
+  const {
+    data,
+    me,
+    user,
+    roleLabel,
+    role: workspaceRole,
+    updateProfile,
+    updatePreferences,
+    signOut,
+    exportData,
+    accounts,
+    loadMembers,
+    setMemberStatus,
+  } = useApp();
   const [name, setName] = useState(me?.name ?? '');
   const [role, setRole] = useState(me?.role ?? '');
   const [email, setEmail] = useState(me?.email ?? '');
   const [color, setColor] = useState(me?.color ?? AVATAR_COLORS[0]);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [memberError, setMemberError] = useState('');
+  const [busySub, setBusySub] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (workspaceRole === 'owner') void loadMembers();
+  }, [workspaceRole, loadMembers]);
+
+  async function changeAccess(sub: string, action: 'approve' | 'revoke') {
+    setBusySub(sub);
+    setMemberError('');
+    const result = await setMemberStatus(sub, action);
+    if (!result.ok) setMemberError(result.error ?? 'Action impossible.');
+    setBusySub(null);
+  }
+
+  const pendingAccounts = accounts.filter((item) => item.status !== 'active');
+  const activeAccounts = accounts.filter((item) => item.status === 'active');
 
   const preview: Member = {
     id: me?.id ?? 'preview',
@@ -221,6 +250,84 @@ export function SettingsView() {
       </div>
 
       <div className="settings-col">
+        {workspaceRole === 'owner' && (
+          <section className="card">
+            <div className="settings-head">
+              <div className="settings-title">Membres</div>
+              <p className="settings-sub">
+                Chaque personne qui se connecte doit être approuvée avant de voir
+                l’espace de travail. Révoquer un accès le remet en attente.
+              </p>
+            </div>
+            <div className="settings-body">
+              {memberError && (
+                <span className="field-error" role="alert">
+                  {memberError}
+                </span>
+              )}
+
+              {pendingAccounts.length > 0 && (
+                <div className="member-group">
+                  <div className="member-group-label">
+                    En attente ({pendingAccounts.length})
+                  </div>
+                  {pendingAccounts.map((item) => (
+                    <div className="member-row" key={item.user_sub}>
+                      <div className="member-meta">
+                        <span className="member-name">
+                          {item.name ?? item.email ?? 'Compte sans nom'}
+                        </span>
+                        <span className="member-email">{item.email ?? '—'}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={busySub === item.user_sub}
+                        onClick={() => void changeAccess(item.user_sub, 'approve')}
+                      >
+                        <Check size={14} />
+                        Approuver
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="member-group">
+                <div className="member-group-label">
+                  Accès actifs ({activeAccounts.length})
+                </div>
+                {activeAccounts.map((item) => (
+                  <div className="member-row" key={item.user_sub}>
+                    <div className="member-meta">
+                      <span className="member-name">
+                        {item.name ?? item.email ?? 'Compte sans nom'}
+                        {item.role === 'owner' && (
+                          <span className="member-tag">Administrateur</span>
+                        )}
+                      </span>
+                      <span className="member-email">{item.email ?? '—'}</span>
+                    </div>
+                    {item.role !== 'owner' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={busySub === item.user_sub}
+                        onClick={() => void changeAccess(item.user_sub, 'revoke')}
+                      >
+                        Révoquer
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {activeAccounts.length === 0 && (
+                  <div className="member-email">Aucun accès actif.</div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
         <section className="card">
           <div className="settings-head">
             <div className="settings-title">Compte et session</div>
