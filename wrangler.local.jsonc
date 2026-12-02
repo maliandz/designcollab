@@ -9,7 +9,12 @@
   "vars": {
     "FREEBUFF_CLIENT_ID": "25f20824-020e-40b7-b71c-b47b598de1f6",
     "FREEBUFF_ISSUER": "https://freebuff.com/oidc",
-    "APP_ORIGIN": "http://127.0.0.1:8787"
+    "APP_ORIGIN": "http://127.0.0.1:8787",
+    // Local-only session signing key. Production uses the SESSION_SECRET secret.
+    "SESSION_SECRET": "local-dev-only-session-key-9f2c41d7ab",
+    // Fill these in to try Google sign-in locally (Google Cloud OAuth client).
+    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_SECRET": ""
   },
   "d1_databases": [
     {

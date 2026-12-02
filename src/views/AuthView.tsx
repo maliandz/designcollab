@@ -8,8 +8,18 @@ import {
 } from 'lucide-react';
 import { useApp } from '../store';
 
+const AUTH_NOTICES: Record<string, string> = {
+  unconfigured:
+    'La connexion Google n’est pas encore configurée sur cette installation. Utilisez Freebuff en attendant.',
+  denied: 'Connexion Google annulée.',
+  invalid: 'La connexion Google a expiré. Réessayez.',
+  failed: 'La connexion Google a échoué. Réessayez.',
+};
+
 export function AuthView() {
-  const { signIn } = useApp();
+  const { signIn, signInWithGoogle } = useApp();
+  const noticeKey = new URLSearchParams(window.location.search).get('auth');
+  const notice = noticeKey ? AUTH_NOTICES[noticeKey] : undefined;
 
   return (
     <div className="auth">
@@ -69,10 +79,16 @@ export function AuthView() {
             <p>Retrouvez l’espace de travail de votre studio et poursuivez vos projets.</p>
           </div>
 
+          {notice && (
+            <div className="auth-notice" role="status">
+              {notice}
+            </div>
+          )}
+
           <button
             type="button"
             className="btn btn-primary btn-block"
-            onClick={signIn}
+            onClick={signInWithGoogle}
           >
             <span className="provider-mark" aria-hidden="true">
               G
@@ -86,7 +102,7 @@ export function AuthView() {
             className="btn btn-secondary btn-block"
             onClick={signIn}
           >
-            Continuer avec GitHub ou Apple
+            Continuer avec Freebuff (GitHub ou Apple)
           </button>
 
           <div className="auth-demo">
@@ -94,9 +110,9 @@ export function AuthView() {
               <ShieldCheck size={13} /> Compte vérifié
             </div>
             <p>
-              La connexion passe par votre compte Freebuff : Google, GitHub ou Apple,
-              au choix sur la page sécurisée Freebuff. Aucun mot de passe n’est stocké
-              par DesignCollab.
+              Connexion directe avec votre compte Google, ou via Freebuff pour GitHub
+              et Apple. DesignCollab ne stocke aucun mot de passe et ne voit jamais vos
+              identifiants Google.
             </p>
           </div>
 

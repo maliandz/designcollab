@@ -1,7 +1,13 @@
 // DesignCollab — Worker API.
 // Serves the built SPA plus a small authenticated API backed by D1 and R2.
-// Auth: Sign in with Freebuff (see @freebuff/auth). No secrets live here.
+// Auth: Google sign-in issues the board's own session cookie (see google.js).
+// Sign in with Freebuff stays available as a secondary entry point.
 import { createFreebuffAuth, isSameOriginRequest } from '@freebuff/auth';
+import {
+  GOOGLE_ROUTES,
+  handleGoogleRoutes,
+  readSessionUser,
+} from './google.js';
 
 const STUDIO_ID = 'studio';
 const MAX_DATA_BYTES = 2_000_000;
@@ -500,11 +506,12 @@ async function handleExport(env, user) {
 }
 
 function createHandler(instance) {
-  return instance.wrap(async (request, env) => {
+  const appHandler = instance.wrap(async (request, env) => {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith('/api/')) {
-      const user = await instance.getUser(request);
+      const user =
+        (await readSessionUser(request, env)) ?? (await instance.getUser(request));
       if (!user) return json({ error: 'Connexion requise.' }, 401);
 
       try {
@@ -561,6 +568,15 @@ function createHandler(instance) {
     }
     return asset;
   });
+
+  return async (request, env) => {
+    const url = new URL(request.url);
+    // Google sign-in lives beside the app, ahead of the Freebuff wrapper.
+    if (GOOGLE_ROUTES.has(url.pathname)) {
+      return handleGoogleRoutes(request, env, url);
+    }
+    return appHandler(request, env);
+  };
 }
 
 function setup(env) {

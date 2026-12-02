@@ -3986,4 +3986,15 @@ img {
   color: #1a73e8;
 }
 
+.auth-notice {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #e6d6a8;
+  background: #fdf7e3;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b5a11;
+}
+
 /* END OF STYLES */

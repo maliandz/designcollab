@@ -70,6 +70,7 @@ interface AppContextValue {
   status: SessionStatus;
   saveState: SaveState;
   signIn: () => void;
+  signInWithGoogle: () => void;
   signOut: () => void;
   exportData: () => void;
   reload: () => Promise<void>;
@@ -262,14 +263,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return memberRef.current?.id ?? 'm1';
     }
 
-    function signIn() {
-      const returnTo = `${window.location.pathname}${window.location.search}`;
+    function currentReturnTo() {
+      return `${window.location.pathname}${window.location.search}` || '/';
+    }
+
+    function signInWithGoogle() {
       window.location.assign(
-        `/auth/freebuff/signin?returnTo=${encodeURIComponent(returnTo || '/')}`,
+        `/auth/google/start?returnTo=${encodeURIComponent(currentReturnTo())}`,
       );
     }
 
-    function signOut() {
+    function signIn() {
+      window.location.assign(
+        `/auth/freebuff/signin?returnTo=${encodeURIComponent(currentReturnTo())}`,
+      );
+    }
+
+    async function signOut() {
+      // The board's own Google session first, then the Freebuff cookie.
+      await fetch('/auth/signout', { method: 'POST' }).catch(() => undefined);
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = '/auth/freebuff/signout';
@@ -531,6 +543,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status,
       saveState,
       signIn,
+      signInWithGoogle,
       signOut,
       exportData,
       reload,

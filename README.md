@@ -4,7 +4,8 @@ Espace de travail pour studio créatif : projets, tâches, fichiers et clients r
 
 ## Fonctionnalités
 
-- **Connexion réelle** — Sign in with Freebuff : Google (Gmail), GitHub ou Apple, au choix sur la page Freebuff. Aucun mot de passe stocké.
+- **Connexion Google** — La porte principale du studio : OpenID Connect Google (compte Gmail), avec une session signée par le Worker lui-même. Aucun mot de passe stocké.
+- **Freebuff en second** — Un bouton distinct permet aussi d’entrer via Sign in with Freebuff (GitHub, Apple) ; ce n’est plus le chemin principal.
 - **Accès sur approbation** — Un nouveau compte n’obtient aucun accès tant qu’un administrateur ne l’a pas approuvé depuis Paramètres → Membres ; un accès peut être révoqué à tout moment, et l’administration se délègue en nommant un membre approuvé administrateur (puis en retirant ce rôle).
 - **Tableau de bord** — statistiques, projets en cours, calendrier des échéances, activité de l’équipe.
 - **Projets** — cartes, progression, fiches détaillées avec commentaires et éléments liés.
@@ -55,9 +56,33 @@ npm run build        # TypeScript + build client + bundle Worker
 
 La connexion locale passe par `http://127.0.0.1:8787` : le client OIDC de développement est enregistré sur cette origine précise, pas sur le port 5173.
 
+## Configurer la connexion Google
+
+La connexion Google demande un client OAuth de votre propre projet Google Cloud (Console → API et services → Identifiants → ID client OAuth, type « Application Web »).
+
+Variables à renseigner :
+
+| Variable | Où | Rôle |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | secret/variable | ID client public du projet Google |
+| `GOOGLE_CLIENT_SECRET` | secret | secret client Google |
+| `SESSION_SECRET` | secret | chaîne aléatoire servant à signer le cookie de session (`dc_session`) |
+| `APP_ORIGIN` | injecté par Sites | origine canonique, utilisée pour l’URI de redirection |
+
+URI de redirection à déclarer dans Google Cloud (une par environnement) :
+
+```
+https://designcollab-83mvuj.freebuff.site/auth/google/callback
+http://127.0.0.1:8787/auth/google/callback     (développement local)
+```
+
+Sur Sites : Sites → Secrets pour `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `SESSION_SECRET`, puis redéployer. Tant que `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` manquent, `/auth/google/start` renvoie vers `/?auth=unconfigured` et la page de connexion l’explique ; Freebuff reste utilisable.
+
+Détails du flux : authorization code + PKCE (`S256`), `state` aléatoire vérifié via un cookie signé de 10 minutes, échange du code côté Worker, contrôle de `iss`/`aud`/`exp` de l’`id_token`, puis cookie `dc_session` HttpOnly `SameSite=Lax` (30 jours), signé en HMAC-SHA256 avec `SESSION_SECRET`. La déconnexion efface ce cookie (`POST /auth/signout`) avant celui de Freebuff.
+
 ## Déploiement
 
-Le site est publié sur Cloudflare Workers via Sites : `npm run build`, puis le manifeste `sites.json` envoie `dist/` (interface) et `dist-worker/worker.js` (API). `spa` doit rester à `false` : les routes `/auth/freebuff/*` et les liens profonds doivent atteindre le Worker, sinon la couche d’assets les remplace par `index.html`. Les variables `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER` et `APP_ORIGIN` sont injectées au déploiement ; les liaisons `DB` et `FILES` sont provisionnées par environnement.
+Le site est publié sur Cloudflare Workers via Sites : `npm run build`, puis le manifeste `sites.json` envoie `dist/` (interface) et `dist-worker/worker.js` (API). `spa` doit rester à `false` : les routes `/auth/google/*`, `/auth/freebuff/*` et les liens profonds doivent atteindre le Worker, sinon la couche d’assets les remplace par `index.html`. Les variables `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER` et `APP_ORIGIN` sont injectées au déploiement ; les liaisons `DB` et `FILES` sont provisionnées par environnement.
 
 ## Limites connues
 
