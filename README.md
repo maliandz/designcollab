@@ -4,8 +4,8 @@ Espace de travail pour studio créatif : projets, tâches, fichiers et clients r
 
 ## Fonctionnalités
 
-- **Connexion réelle** — Sign in with Freebuff (Google, GitHub ou Apple). Aucun mot de passe stocké.
-- **Accès sur approbation** — Un nouveau compte n’obtient aucun accès tant qu’un administrateur ne l’a pas approuvé depuis Paramètres → Membres ; un accès peut être révoqué à tout moment.
+- **Connexion réelle** — Sign in with Freebuff : Google (Gmail), GitHub ou Apple, au choix sur la page Freebuff. Aucun mot de passe stocké.
+- **Accès sur approbation** — Un nouveau compte n’obtient aucun accès tant qu’un administrateur ne l’a pas approuvé depuis Paramètres → Membres ; un accès peut être révoqué à tout moment, et l’administration se délègue en nommant un membre approuvé administrateur (puis en retirant ce rôle).
 - **Tableau de bord** — statistiques, projets en cours, calendrier des échéances, activité de l’équipe.
 - **Projets** — cartes, progression, fiches détaillées avec commentaires et éléments liés.
 - **Tâches** — tableau kanban en trois colonnes, déplacement par glisser-déposer, fiche de tâche.
@@ -31,9 +31,10 @@ GET    /api/bootstrap     profil, rôle, révision et données de l’espace
 PUT    /api/workspace     enregistrement (révision vérifiée, conflits en 409)
 POST   /api/files         téléversement (multipart)
 GET    /api/files/:id     téléchargement / aperçu
+DELETE /api/files/:id     suppression (objet R2, entrée uploads, références)
 GET    /api/export        export JSON complet
 GET    /api/members       comptes du studio et leur statut (administrateur)
-POST   /api/members/action approuver ou révoquer un compte (administrateur)
+POST   /api/members/action approuver, révoquer, nommer ou rétrograder (administrateur)
 GET    /api/health        sonde
 ```
 

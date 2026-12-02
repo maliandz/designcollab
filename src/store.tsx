@@ -77,6 +77,7 @@ interface AppContextValue {
   createTask: (input: TaskInput) => string;
   createFile: (input: FileInput) => string;
   uploadFile: (file: File, input: Omit<FileInput, 'size'>) => Promise<string>;
+  deleteFile: (id: string) => Promise<ActionResult>;
   updateTaskStatus: (id: string, status: TaskStatus) => void;
   addComment: (targetType: TargetType, targetId: string, body: string) => void;
   updateProfile: (patch: {
@@ -90,7 +91,7 @@ interface AppContextValue {
   loadMembers: () => Promise<void>;
   setMemberStatus: (
     sub: string,
-    action: 'approve' | 'revoke',
+    action: 'approve' | 'revoke' | 'promote' | 'demote',
   ) => Promise<ActionResult>;
 }
 
@@ -385,6 +386,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }
 
+    async function deleteFile(id: string): Promise<ActionResult> {
+      const record = dataRef.current.files.find((item) => item.id === id);
+      if (!record) return { ok: false, error: 'Fichier introuvable.' };
+
+      // Uploaded files: the server removes the R2 object and the record.
+      if (record.remoteId) {
+        const response = await fetch(`/api/files/${record.remoteId}`, {
+          method: 'DELETE',
+        });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: body.error ?? 'Suppression impossible.' };
+        }
+        await reload();
+        return { ok: true };
+      }
+
+      mutate((prev) => ({
+        ...prev,
+        files: prev.files.filter((item) => item.id !== id),
+        comments: prev.comments.filter(
+          (item) => !(item.targetType === 'file' && item.targetId === id),
+        ),
+      }));
+      return { ok: true };
+    }
+
     function updateTaskStatus(id: string, status: TaskStatus) {
       mutate((prev) => {
         const task = prev.tasks.find((item) => item.id === id);
@@ -478,7 +506,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     async function setMemberStatus(
       sub: string,
-      action: 'approve' | 'revoke',
+      action: 'approve' | 'revoke' | 'promote' | 'demote',
     ): Promise<ActionResult> {
       const response = await fetch('/api/members/action', {
         method: 'POST',
@@ -517,6 +545,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       accounts,
       loadMembers,
       setMemberStatus,
+      deleteFile,
     };
   }, [data, me, user, role, roleLabel, status, saveState, accounts]);
 

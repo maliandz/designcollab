@@ -40,7 +40,10 @@ export function SettingsView() {
     if (workspaceRole === 'owner') void loadMembers();
   }, [workspaceRole, loadMembers]);
 
-  async function changeAccess(sub: string, action: 'approve' | 'revoke') {
+  async function changeAccess(
+    sub: string,
+    action: 'approve' | 'revoke' | 'promote' | 'demote',
+  ) {
     setBusySub(sub);
     setMemberError('');
     const result = await setMemberStatus(sub, action);
@@ -308,16 +311,40 @@ export function SettingsView() {
                       </span>
                       <span className="member-email">{item.email ?? '—'}</span>
                     </div>
-                    {item.role !== 'owner' && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={busySub === item.user_sub}
-                        onClick={() => void changeAccess(item.user_sub, 'revoke')}
-                      >
-                        Révoquer
-                      </button>
-                    )}
+                    {item.role === 'owner'
+                      ? item.user_sub !== user?.sub && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={busySub === item.user_sub}
+                            onClick={() => void changeAccess(item.user_sub, 'demote')}
+                          >
+                            Retirer l’administration
+                          </button>
+                        )
+                      : (
+                          <div className="member-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={busySub === item.user_sub}
+                              onClick={() =>
+                                void changeAccess(item.user_sub, 'promote')
+                              }
+                            >
+                              <ShieldCheck size={14} />
+                              Nommer administrateur
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={busySub === item.user_sub}
+                              onClick={() => void changeAccess(item.user_sub, 'revoke')}
+                            >
+                              Révoquer
+                            </button>
+                          </div>
+                        )}
                   </div>
                 ))}
                 {activeAccounts.length === 0 && (

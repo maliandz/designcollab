@@ -74,8 +74,19 @@ export function AuthView() {
             className="btn btn-primary btn-block"
             onClick={signIn}
           >
-            Se connecter avec Freebuff
+            <span className="provider-mark" aria-hidden="true">
+              G
+            </span>
+            Continuer avec Google
             <ArrowRight size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-block"
+            onClick={signIn}
+          >
+            Continuer avec GitHub ou Apple
           </button>
 
           <div className="auth-demo">
@@ -83,14 +94,15 @@ export function AuthView() {
               <ShieldCheck size={13} /> Compte vérifié
             </div>
             <p>
-              La connexion passe par votre compte Freebuff (Google, GitHub ou Apple).
-              Aucun mot de passe n’est stocké par DesignCollab.
+              La connexion passe par votre compte Freebuff : Google, GitHub ou Apple,
+              au choix sur la page sécurisée Freebuff. Aucun mot de passe n’est stocké
+              par DesignCollab.
             </p>
           </div>
 
           <div className="auth-switch">
-            Premier accès ? Votre compte rejoint automatiquement l’espace de travail du
-            studio.
+            Premier accès ? Votre compte devra être approuvé par un administrateur du
+            studio avant d’ouvrir l’espace de travail.
           </div>
         </div>
       </main>

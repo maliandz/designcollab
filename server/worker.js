@@ -335,6 +335,67 @@ async function handleDownload(request, env, user, id) {
   return new Response(object.body, { headers });
 }
 
+async function handleDeleteFile(request, env, user, id) {
+  await ensureSchema(env);
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  const membership = await getMembership(env, user);
+  if (membership.role === 'viewer') {
+    return json({ error: 'Accès en lecture seule.' }, 403);
+  }
+
+  // The stored object and its upload row go first; the workspace record follows.
+  const row = await env.DB.prepare('SELECT * FROM uploads WHERE id = ?').bind(id).first();
+  if (row) {
+    await env.FILES.delete(row.object_key);
+    await env.DB.prepare('DELETE FROM uploads WHERE id = ?').bind(id).run();
+  }
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const current = await readWorkspace(env);
+    if (!current) {
+      return json({ ok: true, removed: 0, objectDeleted: Boolean(row), rev: 0 });
+    }
+    const data = JSON.parse(current.data);
+    const files = Array.isArray(data.files) ? data.files : [];
+    const doomed = files.filter((item) => item.remoteId === id || item.id === id);
+    if (doomed.length === 0) {
+      return json({
+        ok: true,
+        removed: 0,
+        objectDeleted: Boolean(row),
+        rev: current.rev,
+      });
+    }
+
+    const doomedIds = new Set(doomed.map((item) => item.id));
+    data.files = files.filter((item) => !doomedIds.has(item.id));
+    if (Array.isArray(data.comments)) {
+      data.comments = data.comments.filter(
+        (item) => !(item.targetType === 'file' && doomedIds.has(item.targetId)),
+      );
+    }
+
+    const updated = await env.DB.prepare(
+      'UPDATE workspace SET data = ?, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ?',
+    )
+      .bind(JSON.stringify(data), new Date().toISOString(), STUDIO_ID, current.rev)
+      .run();
+    if (Number(updated.meta?.changes ?? 0) > 0) {
+      return json({
+        ok: true,
+        removed: doomed.length,
+        objectDeleted: Boolean(row),
+        rev: current.rev + 1,
+      });
+    }
+  }
+
+  const current = await readWorkspace(env);
+  return json({ error: 'Conflit de version.', rev: current?.rev ?? 0 }, 409);
+}
+
 async function handleMembers(env, user) {
   const membership = await getMembership(env, user);
   if (membership.role !== 'owner' || membership.status !== 'active') {
@@ -362,7 +423,10 @@ async function handleMemberAction(request, env, user) {
     return json({ error: 'Requête illisible.' }, 400);
   }
   const sub = String(body?.sub ?? '');
-  const action = body?.action === 'revoke' ? 'revoke' : 'approve';
+  const requested = String(body?.action ?? '');
+  const action = ['approve', 'revoke', 'promote', 'demote'].includes(requested)
+    ? requested
+    : 'approve';
   if (!sub) return json({ error: 'Compte manquant.' }, 400);
   if (sub === user.sub) {
     return json({ error: 'Vous ne pouvez pas modifier votre propre accès.' }, 400);
@@ -372,8 +436,31 @@ async function handleMemberAction(request, env, user) {
     .bind(sub)
     .first();
   if (!target) return json({ error: 'Compte introuvable.' }, 404);
+
+  // Handing administration over: promote an approved member, or step an
+  // administrator back down to a regular member.
+  if (action === 'promote') {
+    if (target.status !== 'active') {
+      return json({ error: 'Seul un membre approuvé peut devenir administrateur.' }, 400);
+    }
+    await env.DB.prepare("UPDATE membership SET role = 'owner' WHERE user_sub = ?")
+      .bind(sub)
+      .run();
+    return json({ ok: true, sub, role: 'owner' });
+  }
+
+  if (action === 'demote') {
+    if (target.role !== 'owner') {
+      return json({ error: 'Ce compte n’est pas administrateur.' }, 400);
+    }
+    await env.DB.prepare("UPDATE membership SET role = 'member' WHERE user_sub = ?")
+      .bind(sub)
+      .run();
+    return json({ ok: true, sub, role: 'member' });
+  }
+
   if (target.role === 'owner') {
-    return json({ error: 'Un administrateur ne peut pas être révoqué.' }, 400);
+    return json({ error: 'Retirez d’abord l’administration de ce compte.' }, 400);
   }
 
   const status = action === 'approve' ? 'active' : 'pending';
@@ -448,6 +535,14 @@ function createHandler(instance) {
         }
         if (url.pathname.startsWith('/api/files/') && request.method === 'GET') {
           return await handleDownload(request, env, user, url.pathname.slice('/api/files/'.length));
+        }
+        if (url.pathname.startsWith('/api/files/') && request.method === 'DELETE') {
+          return await handleDeleteFile(
+            request,
+            env,
+            user,
+            url.pathname.slice('/api/files/'.length),
+          );
         }
         if (url.pathname === '/api/export' && request.method === 'GET') {
           return await handleExport(env, user);

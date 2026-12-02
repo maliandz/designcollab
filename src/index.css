@@ -3951,4 +3951,39 @@ img {
   cursor: not-allowed;
 }
 
+/* ======================= Gestion des fichiers & habilitations ======================= */
+
+.btn-danger {
+  background: #fff;
+  border-color: #e4c9c3;
+  color: #a03c28;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #fbeeea;
+  border-color: #d9a99e;
+}
+
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.provider-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #1a73e8;
+}
+
 /* END OF STYLES */

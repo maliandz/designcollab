@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowDownToLine,
   ChevronLeft,
@@ -5,6 +6,7 @@ import {
   FolderKanban,
   HardDrive,
   Layers,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import { Comments } from '../components/Comments';
@@ -20,7 +22,9 @@ export function FileDetail({
   fileId: string;
   navigate: (view: View) => void;
 }) {
-  const { data } = useApp();
+  const { data, deleteFile } = useApp();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const file = data.files.find((item) => item.id === fileId);
 
   if (!file) {
@@ -47,6 +51,22 @@ export function FileDetail({
 
   const project = data.projects.find((item) => item.id === file.projectId);
   const owner = data.members.find((item) => item.id === file.ownerId);
+
+  async function handleDelete(id: string, name: string) {
+    const confirmed = window.confirm(
+      `Supprimer « ${name} » ?\n\nLe fichier sera retiré de la bibliothèque et sa copie stockée sera effacée définitivement.`,
+    );
+    if (!confirmed) return;
+    setDeleting(true);
+    setDeleteError('');
+    const result = await deleteFile(id);
+    setDeleting(false);
+    if (!result.ok) {
+      setDeleteError(result.error ?? 'Suppression impossible.');
+      return;
+    }
+    navigate({ name: 'files' });
+  }
 
   return (
     <>
@@ -104,8 +124,23 @@ export function FileDetail({
               Voir le projet
             </button>
           )}
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => void handleDelete(file.id, file.name)}
+            disabled={deleting}
+          >
+            <Trash2 size={16} />
+            {deleting ? 'Suppression…' : 'Supprimer'}
+          </button>
         </div>
       </div>
+
+      {deleteError && (
+        <div className="field-error" role="alert" style={{ marginBottom: 12 }}>
+          {deleteError}
+        </div>
+      )}
 
       <div className="detail-grid">
         <div className="detail-main">
