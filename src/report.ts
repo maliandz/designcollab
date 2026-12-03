@@ -52,7 +52,6 @@ const monthFormatter = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 });
 const monthShortFormatter = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
-const dayNumberFormatter = new Intl.DateTimeFormat('fr-FR', { day: 'numeric' });
 
 function emptyActivityCounts(): ActivityCounts {
   return { project: 0, task: 0, file: 0, comment: 0, client: 0 };
@@ -102,7 +101,7 @@ function bucketLabels(
   if (granularity === 'jour') {
     return {
       label: dayFormatter.format(start).replace('.', ''),
-      short: dayNumberFormatter.format(start),
+      short: shortFormatter.format(start),
     };
   }
   if (granularity === 'semaine') {

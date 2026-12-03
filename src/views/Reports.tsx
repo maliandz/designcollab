@@ -49,6 +49,7 @@ export function Reports() {
   const maxPeriod = Math.max(1, ...buckets.map((bucket) => bucket.total));
   const average =
     buckets.length === 0 ? 0 : Math.round((grandTotal / buckets.length) * 10) / 10;
+  const averageLabel = average.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 
   const busiest = buckets.reduce<ActivityBucket | null>(
     (best, bucket) =>
@@ -131,7 +132,7 @@ export function Reports() {
         </div>
         <div className="report-kpi">
           <span className="report-kpi-label">Moyenne</span>
-          <span className="report-kpi-value">{average}</span>
+          <span className="report-kpi-value">{averageLabel}</span>
           <span className="report-kpi-note">actions par période</span>
         </div>
         <div className="report-kpi">

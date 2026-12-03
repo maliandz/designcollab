@@ -1627,7 +1627,7 @@ img {
   color: var(--faint);
   text-align: center;
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .report-kinds {
