@@ -27,7 +27,6 @@ import {
 import { useApp } from '../store';
 import type { CreateKind, Project, ProjectStatus, Task, View } from '../types';
 import { Avatar, EmptyState, Pill, Progress } from '../components/ui';
-import { ActivityReport } from '../components/ActivityReport';
 
 const STATUS_COLORS: Record<ProjectStatus, string> = {
   'en-cours': '#191716',
@@ -234,7 +233,6 @@ export function Dashboard({
   onCreate: (kind: CreateKind) => void;
 }) {
   const { data, me } = useApp();
-  const [reportOpen, setReportOpen] = useState(false);
   const projects = data.projects;
   const activeProjects = projects.filter((project) => project.status === 'en-cours').length;
   const openTasks = data.tasks.filter((task) => task.status !== 'termine').length;
@@ -480,7 +478,7 @@ export function Dashboard({
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setReportOpen(true)}
+                  onClick={() => navigate({ name: 'reports' })}
                 >
                   Rapport
                 </button>
@@ -665,7 +663,6 @@ export function Dashboard({
           </section>
         </aside>
       </div>
-      {reportOpen && <ActivityReport onClose={() => setReportOpen(false)} />}
     </>
   );
 }

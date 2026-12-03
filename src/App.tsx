@@ -14,6 +14,7 @@ import { FilesView } from './views/FilesView';
 import { ProjectDetail } from './views/ProjectDetail';
 import { PendingView } from './views/PendingView';
 import { ProjectsView } from './views/ProjectsView';
+import { Reports } from './views/Reports';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
 
@@ -139,6 +140,7 @@ export default function App() {
             {view.name === 'client' && (
               <ClientDetail clientId={view.id} navigate={navigate} />
             )}
+            {view.name === 'reports' && <Reports />}
               {view.name === 'settings' && <SettingsView />}
             </div>
           </div>

@@ -112,6 +112,7 @@ export type View =
   | { name: 'file'; id: string }
   | { name: 'clients' }
   | { name: 'client'; id: string }
+  | { name: 'reports' }
   | { name: 'settings' };
 
 export interface ProjectInput {

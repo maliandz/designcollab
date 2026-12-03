@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Asterisk,
+  BarChart3,
   FolderKanban,
   FolderOpen,
   LayoutGrid,
@@ -23,6 +24,7 @@ const MAIN_ITEMS: NavItem[] = [
   { view: { name: 'tasks' }, label: 'Tâches', icon: ListChecks },
   { view: { name: 'files' }, label: 'Fichiers', icon: FolderOpen },
   { view: { name: 'clients' }, label: 'Clients', icon: Users },
+  { view: { name: 'reports' }, label: 'Rapports', icon: BarChart3 },
 ];
 
 const SETTINGS_ITEM: NavItem = {
