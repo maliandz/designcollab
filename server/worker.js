@@ -8,6 +8,14 @@ import {
   handleGoogleRoutes,
   readSessionUser,
 } from './google.js';
+import {
+  UPLOAD_URL_TTL,
+  deleteObject,
+  downloadUrl,
+  headObject,
+  storageMode,
+  uploadUrl,
+} from './storage.js';
 
 const STUDIO_ID = 'studio';
 const MAX_DATA_BYTES = 2_000_000;
@@ -200,6 +208,7 @@ async function handleBootstrap(request, env, user) {
         picture: user.picture ?? null,
       },
       membership: { role: membership.role, status: membership.status },
+      storage: storageMode(env),
       rev: 0,
       data: null,
     });
@@ -217,6 +226,7 @@ async function handleBootstrap(request, env, user) {
       user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null },
       membership: { role: membership.role, label: MEMBER_ROLE_LABEL[membership.role] ?? MEMBER_ROLE_LABEL.member },
       member: member.members[0],
+      storage: storageMode(env),
       rev: 0,
       data: null,
     });
@@ -237,6 +247,7 @@ async function handleBootstrap(request, env, user) {
     user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null },
     membership: { role: membership.role, label: MEMBER_ROLE_LABEL[membership.role] ?? MEMBER_ROLE_LABEL.member },
     member: withMember.members.find((item) => item.id === memberIdFor(user.sub)),
+    storage: storageMode(env),
     rev,
     data: sanitize(withMember),
   });
@@ -295,6 +306,129 @@ async function handleSaveWorkspace(request, env, user) {
   return json({ rev: expectedRev + 1 });
 }
 
+// --- File storage ---------------------------------------------------------
+// Files live in the FILES binding, or in an external R2 bucket once the R2_*
+// values are configured (see storage.js). Both share the same uploads table.
+
+function safeObjectName(name) {
+  return name.replace(/[^\w.\-\u00C0-\u017F ]+/g, '_').slice(-160) || 'fichier';
+}
+
+async function deleteStoredObject(env, key) {
+  if (storageMode(env) === 'external') {
+    await deleteObject(env, key);
+    return;
+  }
+  await env.FILES.delete(key);
+}
+
+// Both bucket endpoints and the presigned flow depend on the R2_* variables.
+function externalStorageRequired(env) {
+  if (storageMode(env) === 'external') return null;
+  return json({ error: 'Stockage externe non configuré.' }, 409);
+}
+
+async function handlePresignUpload(request, env, user) {
+  await ensureSchema(env);
+  const missing = externalStorageRequired(env);
+  if (missing) return missing;
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  const membership = await getMembership(env, user);
+  if (membership.role === 'viewer') {
+    return json({ error: 'Accès en lecture seule.' }, 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  const size = Number(body?.size ?? 0);
+  if (!name) return json({ error: 'Nom de fichier manquant.' }, 400);
+  if (!Number.isFinite(size) || size <= 0) {
+    return json({ error: 'Taille de fichier invalide.' }, 400);
+  }
+  if (size > MAX_UPLOAD_BYTES) {
+    return json({ error: 'Fichier trop volumineux (25 Mo maximum).' }, 413);
+  }
+
+  const id = crypto.randomUUID();
+  const objectKey = `uploads/${id}/${safeObjectName(name)}`;
+  return json({
+    id,
+    objectKey,
+    method: 'PUT',
+    expiresIn: UPLOAD_URL_TTL,
+    uploadUrl: await uploadUrl(env, objectKey),
+  });
+}
+
+async function handleCompleteUpload(request, env, user) {
+  await ensureSchema(env);
+  const missing = externalStorageRequired(env);
+  if (missing) return missing;
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  const membership = await getMembership(env, user);
+  if (membership.role === 'viewer') {
+    return json({ error: 'Accès en lecture seule.' }, 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+  const id = typeof body?.id === 'string' ? body.id : '';
+  const objectKey = typeof body?.objectKey === 'string' ? body.objectKey : '';
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  // The key must be the one this Worker handed out for that id.
+  const keyMatches =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) &&
+    objectKey.startsWith(`uploads/${id}/`);
+  if (!keyMatches || !name) {
+    return json({ error: 'Téléversement inconnu.' }, 400);
+  }
+
+  // Retrying a confirmation must not create a second record.
+  const existing = await env.DB.prepare('SELECT * FROM uploads WHERE id = ?').bind(id).first();
+  if (existing) {
+    return json({
+      id,
+      objectKey: existing.object_key,
+      name: existing.name,
+      size: existing.size,
+      contentType: existing.content_type,
+    });
+  }
+
+  const object = await headObject(env, objectKey);
+  if (!object) return json({ error: 'Fichier absent du stockage.' }, 404);
+  if (object.size > MAX_UPLOAD_BYTES) {
+    await deleteObject(env, objectKey);
+    return json({ error: 'Fichier trop volumineux (25 Mo maximum).' }, 413);
+  }
+
+  const contentType =
+    object.contentType ||
+    (typeof body?.contentType === 'string' && body.contentType.trim()) ||
+    'application/octet-stream';
+  const projectId = String(body?.projectId ?? '') || null;
+  await env.DB.prepare(
+    'INSERT INTO uploads (id, object_key, name, content_type, size, uploaded_by, project_id, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(id, objectKey, name, contentType, object.size, user.sub, projectId, new Date().toISOString())
+    .run();
+
+  return json({ id, objectKey, name, size: object.size, contentType });
+}
+
 async function handleUpload(request, env, user) {
   await ensureSchema(env);
   if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
@@ -310,8 +444,7 @@ async function handleUpload(request, env, user) {
   }
 
   const id = crypto.randomUUID();
-  const safeName = file.name.replace(/[^\w.\-\u00C0-\u017F ]+/g, '_').slice(-160) || 'fichier';
-  const objectKey = `uploads/${id}/${safeName}`;
+  const objectKey = `uploads/${id}/${safeObjectName(file.name)}`;
   const contentType = file.type || 'application/octet-stream';
   await env.FILES.put(objectKey, file.stream(), {
     httpMetadata: { contentType, contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(file.name)}` },
@@ -331,6 +464,16 @@ async function handleDownload(request, env, user, id) {
   await ensureSchema(env);
   const row = await env.DB.prepare('SELECT * FROM uploads WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'Fichier introuvable.' }, 404);
+  // External bucket: hand out a presigned URL so R2 serves the bytes itself.
+  if (storageMode(env) === 'external') {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: await downloadUrl(env, row),
+        'cache-control': 'private, max-age=300',
+      },
+    });
+  }
   const object = await env.FILES.get(row.object_key);
   if (!object) return json({ error: 'Fichier introuvable.' }, 404);
   const headers = new Headers();
@@ -354,7 +497,7 @@ async function handleDeleteFile(request, env, user, id) {
   // The stored object and its upload row go first; the workspace record follows.
   const row = await env.DB.prepare('SELECT * FROM uploads WHERE id = ?').bind(id).first();
   if (row) {
-    await env.FILES.delete(row.object_key);
+    await deleteStoredObject(env, row.object_key);
     await env.DB.prepare('DELETE FROM uploads WHERE id = ?').bind(id).run();
   }
 
@@ -539,6 +682,12 @@ function createHandler(instance) {
         }
         if (url.pathname === '/api/files' && request.method === 'POST') {
           return await handleUpload(request, env, user);
+        }
+        if (url.pathname === '/api/files/presign' && request.method === 'POST') {
+          return await handlePresignUpload(request, env, user);
+        }
+        if (url.pathname === '/api/files/complete' && request.method === 'POST') {
+          return await handleCompleteUpload(request, env, user);
         }
         if (url.pathname.startsWith('/api/files/') && request.method === 'GET') {
           return await handleDownload(request, env, user, url.pathname.slice('/api/files/'.length));

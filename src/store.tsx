@@ -130,6 +130,76 @@ function seedForServer(): AppData {
   return { ...seeded, accounts: [] };
 }
 
+interface UploadedFile {
+  id: string;
+  name: string;
+  size: number;
+  contentType: string;
+}
+
+async function uploadError(response: Response, fallback: string): Promise<Error> {
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  return new Error(body.error ?? fallback);
+}
+
+async function uploadThroughWorker(
+  file: File,
+  input: Omit<FileInput, 'size'>,
+): Promise<UploadedFile> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('projectId', input.projectId);
+  const response = await fetch('/api/files', { method: 'POST', body: form });
+  if (!response.ok) throw await uploadError(response, 'Téléversement impossible.');
+  return (await response.json()) as UploadedFile;
+}
+
+// External bucket: presign, PUT straight to R2 from the browser, then confirm.
+async function uploadToBucket(
+  file: File,
+  input: Omit<FileInput, 'size'>,
+  contentType: string,
+): Promise<UploadedFile> {
+  const target = await fetch('/api/files/presign', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: file.name,
+      size: file.size,
+      contentType,
+      projectId: input.projectId,
+    }),
+  });
+  if (!target.ok) throw await uploadError(target, 'Téléversement impossible.');
+  const upload = (await target.json()) as {
+    id: string;
+    objectKey: string;
+    uploadUrl: string;
+  };
+
+  // The bytes never pass through the Worker.
+  const put = await fetch(upload.uploadUrl, {
+    method: 'PUT',
+    headers: { 'content-type': contentType },
+    body: file,
+  });
+  if (!put.ok) throw new Error('Le stockage a refusé le fichier.');
+
+  const done = await fetch('/api/files/complete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      id: upload.id,
+      objectKey: upload.objectKey,
+      name: file.name,
+      contentType,
+      projectId: input.projectId,
+    }),
+  });
+  if (!done.ok) throw await uploadError(done, 'Téléversement impossible.');
+  return (await done.json()) as UploadedFile;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(EMPTY_DATA);
   const [status, setStatus] = useState<SessionStatus>('loading');
@@ -145,6 +215,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const timerRef = useRef<number | null>(null);
   const memberRef = useRef<Member | null>(null);
   const savingRef = useRef<Promise<void> | null>(null);
+  // Set from /api/bootstrap: 'external' once the bucket is configured.
+  const storageRef = useRef<'binding' | 'external'>('binding');
 
   function applyData(next: AppData) {
     dataRef.current = next;
@@ -206,6 +278,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const body = await response.json();
       revRef.current = body.rev ?? 0;
       setUser(body.user ?? null);
+      storageRef.current = body.storage === 'external' ? 'external' : 'binding';
 
       if (body.pending) {
         setSessionMember(null);
@@ -370,20 +443,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       file: File,
       input: Omit<FileInput, 'size'>,
     ): Promise<string> {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('projectId', input.projectId);
-      const response = await fetch('/api/files', { method: 'POST', body: form });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? 'Téléversement impossible.');
-      }
-      const uploaded = (await response.json()) as {
-        id: string;
-        name: string;
-        size: number;
-        contentType: string;
-      };
+      const contentType = file.type || 'application/octet-stream';
+      const uploaded =
+        storageRef.current === 'external'
+          ? await uploadToBucket(file, input, contentType)
+          : await uploadThroughWorker(file, input);
       const kind = fileKindFromName(file.name, file.type) ?? input.kind;
       return createFile({
         name: input.name,

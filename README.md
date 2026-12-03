@@ -84,6 +84,46 @@ Détails du flux : authorization code + PKCE (`S256`), `state` aléatoire vérif
 
 Le site est publié sur Cloudflare Workers via Sites : `npm run build`, puis le manifeste `sites.json` envoie `dist/` (interface) et `dist-worker/worker.js` (API). `spa` doit rester à `false` : les routes `/auth/google/*`, `/auth/freebuff/*` et les liens profonds doivent atteindre le Worker, sinon la couche d’assets les remplace par `index.html`. Les variables `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER` et `APP_ORIGIN` sont injectées au déploiement ; les liaisons `DB` et `FILES` sont provisionnées par environnement.
 
+## Passer à votre propre bucket R2
+
+Par défaut les fichiers vont dans la liaison `FILES` (1 Go par environnement). Quatre variables suffisent à basculer stockage, téléversement et téléchargement vers un bucket de votre compte Cloudflare :
+
+| Variable | Rôle |
+| --- | --- |
+| `R2_ACCOUNT_ID` | identifiant de compte (Dashboard → R2 → Account ID) |
+| `R2_ACCESS_KEY_ID` | token API R2, permission *Object Read & Write* |
+| `R2_SECRET_ACCESS_KEY` | secret de ce token |
+| `R2_BUCKET` | nom du bucket, par exemple `designcollab-files` |
+
+Tant que l’une des quatre est vide, le Worker reste sur la liaison `FILES` : rien ne casse, `/api/files/presign` répond `409 Stockage externe non configuré`. Dès qu’elles sont présentes, le mode change au déploiement suivant (Sites → Secrets, puis redéployer).
+
+**CORS du bucket** (Dashboard → R2 → votre bucket → Settings → CORS Policy) — sans lui le navigateur ne peut pas envoyer les fichiers :
+
+```json
+[
+  {
+    "AllowedOrigins": [
+      "https://designcollab-83mvuj.freebuff.site",
+      "http://127.0.0.1:8787"
+    ],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Ce qui tourne alors :
+
+1. `POST /api/files/presign` (session requise, même origine) renvoie une URL PUT signée de 15 minutes et la clé `uploads/<id>/<nom>`.
+2. Le navigateur envoie les octets **directement à R2** — ils ne passent pas par le Worker.
+3. `POST /api/files/complete` vérifie l’objet (HEAD), refuse au-delà de 25 Mo, puis écrit la ligne `uploads` avec la taille réelle.
+4. `GET /api/files/:id` répond `302` vers une URL GET signée de 5 minutes : R2 sert le fichier, avec son type et son nom d’origine.
+5. `DELETE /api/files/:id` supprime l’objet (DELETE signé), la ligne `uploads` et les références dans l’espace de travail — même comportement qu’en mode liaison.
+
+Limite connue : un téléversement interrompu entre les étapes 2 et 3 peut laisser un objet sans ligne `uploads`. Il n’est pas nettoyé automatiquement ; utilisez une règle de cycle de vie R2 sur le préfixe `uploads/` si cela devient gênant.
+
 ## Limites connues
 
 - Pas de temps réel : les modifications des autres membres apparaissent au rechargement de la page.
