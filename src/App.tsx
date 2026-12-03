@@ -111,7 +111,11 @@ export default function App() {
           <div className="content" ref={scrollRef}>
             <div className="content-inner">
             {view.name === 'dashboard' && (
-              <Dashboard navigate={navigate} onCreate={startCreate} />
+              <Dashboard
+                navigate={navigate}
+                onCreate={startCreate}
+                onOpenTask={setOpenTaskId}
+              />
             )}
             {view.name === 'projects' && (
               <ProjectsView navigate={navigate} onCreate={() => startCreate('project')} />

@@ -1434,6 +1434,7 @@ img {
 .calendar-day:focus-within .calendar-tip {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
   transform: translate(-50%, 0);
 }
 
@@ -1470,6 +1471,23 @@ img {
   display: flex;
   align-items: flex-start;
   gap: 7px;
+  width: calc(100% + 6px);
+  margin: 0 -3px;
+  padding: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.calendar-tip-row:hover,
+.calendar-tip-row:focus-visible {
+  background: #f5efeb;
+  outline: none;
 }
 
 .calendar-tip-row .calendar-dot {

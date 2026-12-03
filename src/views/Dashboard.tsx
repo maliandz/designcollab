@@ -64,12 +64,23 @@ function MetricCard({
 }
 
 type CalendarEntry = {
+  id: string;
   kind: 'project' | 'task';
   label: string;
   meta: string;
 };
 
-function CalendarCard({ projects, tasks }: { projects: Project[]; tasks: Task[] }) {
+function CalendarCard({
+  projects,
+  tasks,
+  onOpenProject,
+  onOpenTask,
+}: {
+  projects: Project[];
+  tasks: Task[];
+  onOpenProject: (projectId: string) => void;
+  onOpenTask: (taskId: string) => void;
+}) {
   const dayFormatter = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'long',
     day: 'numeric',
@@ -84,6 +95,7 @@ function CalendarCard({ projects, tasks }: { projects: Project[]; tasks: Task[] 
   };
   projects.forEach((project) => {
     addEntry(project.deadline, {
+      id: project.id,
       kind: 'project',
       label: project.name,
       meta: `Projet · ${PROJECT_STATUS_LABEL[project.status]}`,
@@ -93,6 +105,7 @@ function CalendarCard({ projects, tasks }: { projects: Project[]; tasks: Task[] 
     .filter((task) => task.status !== 'termine')
     .forEach((task) => {
       addEntry(task.dueDate, {
+        id: task.id,
         kind: 'task',
         label: task.title,
         meta: `Tâche · ${TASK_STATUS_LABEL[task.status]}`,
@@ -188,21 +201,27 @@ function CalendarCard({ projects, tasks }: { projects: Project[]; tasks: Task[] 
                   </span>
                 )}
                 {entries.length > 0 && (
-                  <span className="calendar-tip" role="tooltip">
+                  <span className="calendar-tip">
                     <span className="calendar-tip-date">
                       {dayFormatter.format(date)}
                     </span>
                     {entries.map((entry, entryIndex) => (
-                      <span
+                      <button
+                        type="button"
                         className="calendar-tip-row"
                         key={`${key}-${entryIndex}`}
+                        onClick={() =>
+                          entry.kind === 'project'
+                            ? onOpenProject(entry.id)
+                            : onOpenTask(entry.id)
+                        }
                       >
                         <i className={`calendar-dot ${entry.kind}`} />
                         <span className="calendar-tip-text">
                           <span className="calendar-tip-label">{entry.label}</span>
                           <span className="calendar-tip-meta">{entry.meta}</span>
                         </span>
-                      </span>
+                      </button>
                     ))}
                   </span>
                 )}
@@ -228,9 +247,11 @@ function CalendarCard({ projects, tasks }: { projects: Project[]; tasks: Task[] 
 export function Dashboard({
   navigate,
   onCreate,
+  onOpenTask,
 }: {
   navigate: (view: View) => void;
   onCreate: (kind: CreateKind) => void;
+  onOpenTask: (taskId: string) => void;
 }) {
   const { data, me } = useApp();
   const projects = data.projects;
@@ -565,7 +586,12 @@ export function Dashboard({
         </div>
 
         <aside className="dash-side">
-          <CalendarCard projects={projects} tasks={data.tasks} />
+          <CalendarCard
+            projects={projects}
+            tasks={data.tasks}
+            onOpenProject={(projectId) => navigate({ name: 'project', id: projectId })}
+            onOpenTask={onOpenTask}
+          />
 
           <section className="card">
             <div className="card-head">
