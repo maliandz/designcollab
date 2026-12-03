@@ -38,6 +38,11 @@ const monthFormatter = new Intl.DateTimeFormat('fr-FR', {
   month: 'long',
   year: 'numeric',
 });
+const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
 
 type Counts = Record<ActivityKind, number>;
 
@@ -71,49 +76,65 @@ function startOfWeek(date: Date): Date {
   return copy;
 }
 
-function buildBuckets(granularity: Granularity, activity: ActivityPoint[]): Bucket[] {
-  const today = startOfDay(new Date());
-  const buckets: Bucket[] = [];
+function periodStart(date: Date, granularity: Granularity): Date {
+  if (granularity === 'jour') return startOfDay(date);
+  if (granularity === 'semaine') return startOfWeek(date);
+  return new Date(date.getFullYear(), date.getMonth(), 1);
+}
 
-  const push = (label: string, start: Date, end: Date) => {
-    const counts = emptyCounts();
-    const from = start.getTime();
-    const to = end.getTime();
-    for (const entry of activity) {
-      if (entry.at >= from && entry.at < to) counts[entry.kind] += 1;
-    }
-    buckets.push({ label, start: from, end: to, counts, total: totalOf(counts) });
-  };
-
+function nextPeriod(date: Date, granularity: Granularity): Date {
   if (granularity === 'jour') {
-    for (let offset = 13; offset >= 0; offset -= 1) {
-      const start = new Date(today);
-      start.setDate(start.getDate() - offset);
-      const end = new Date(start);
-      end.setDate(end.getDate() + 1);
-      push(dayLabelFormatter.format(start).replace('.', ''), start, end);
-    }
-  } else if (granularity === 'semaine') {
-    const thisWeek = startOfWeek(today);
-    for (let offset = 7; offset >= 0; offset -= 1) {
-      const start = new Date(thisWeek);
-      start.setDate(start.getDate() - offset * 7);
-      const end = new Date(start);
-      end.setDate(end.getDate() + 7);
-      const lastDay = new Date(end);
-      lastDay.setDate(lastDay.getDate() - 1);
-      push(
-        `${shortFormatter.format(start)} – ${shortFormatter.format(lastDay)}`,
-        start,
-        end,
-      );
-    }
-  } else {
-    for (let offset = 5; offset >= 0; offset -= 1) {
-      const start = new Date(today.getFullYear(), today.getMonth() - offset, 1);
-      const end = new Date(today.getFullYear(), today.getMonth() - offset + 1, 1);
-      push(monthFormatter.format(start), start, end);
-    }
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    return next;
+  }
+  if (granularity === 'semaine') {
+    const next = new Date(date);
+    next.setDate(next.getDate() + 7);
+    return next;
+  }
+  return new Date(date.getFullYear(), date.getMonth() + 1, 1);
+}
+
+function bucketLabel(start: Date, end: Date, granularity: Granularity): string {
+  if (granularity === 'jour') return dayLabelFormatter.format(start).replace('.', '');
+  if (granularity === 'semaine') {
+    const lastDay = new Date(end);
+    lastDay.setDate(lastDay.getDate() - 1);
+    return `${shortFormatter.format(start)} – ${shortFormatter.format(lastDay)}`;
+  }
+  return monthFormatter.format(start);
+}
+
+function buildBuckets(granularity: Granularity, activity: ActivityPoint[]): Bucket[] {
+  if (activity.length === 0) return [];
+
+  const countsByStart = new Map<number, Counts>();
+  let firstStart = periodStart(new Date(activity[0].at), granularity);
+
+  for (const entry of activity) {
+    const start = periodStart(new Date(entry.at), granularity);
+    if (start.getTime() < firstStart.getTime()) firstStart = start;
+    const counts = countsByStart.get(start.getTime()) ?? emptyCounts();
+    counts[entry.kind] += 1;
+    countsByStart.set(start.getTime(), counts);
+  }
+
+  const lastStart = periodStart(startOfDay(new Date()), granularity);
+  const buckets: Bucket[] = [];
+  let cursor = firstStart;
+
+  while (cursor.getTime() <= lastStart.getTime()) {
+    const end = nextPeriod(cursor, granularity);
+    const counts = countsByStart.get(cursor.getTime()) ?? emptyCounts();
+    buckets.push({
+      label: bucketLabel(cursor, end, granularity),
+      start: cursor.getTime(),
+      end: end.getTime(),
+      counts,
+      total: totalOf(counts),
+    });
+    cursor = end;
   }
 
   return buckets;
@@ -133,6 +154,7 @@ export function ActivityReport({ onClose }: { onClose: () => void }) {
   const grandTotal = buckets.reduce((sum, bucket) => sum + bucket.total, 0);
   const rangeStart = buckets.length > 0 ? buckets[0].start : 0;
   const rangeEnd = buckets.length > 0 ? buckets[buckets.length - 1].end : 0;
+  const rangeLastDay = Math.min(rangeEnd - 1, startOfDay(new Date()).getTime());
 
   let busiest: Bucket | null = null;
   for (const bucket of buckets) {
@@ -188,7 +210,7 @@ export function ActivityReport({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title="Rapport d’activité"
-      subtitle="Toutes les actions de l’espace, regroupées par période."
+      subtitle="Tout l’historique de l’espace, regroupé par période."
       wide
       onClose={onClose}
       footer={
@@ -241,49 +263,67 @@ export function ActivityReport({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table report-table">
-            <thead>
-              <tr>
-                <th>Période</th>
-                {KINDS.map((kind) => (
-                  <th key={kind} className="num">
-                    {KIND_LABEL[kind]}
-                  </th>
-                ))}
-                <th className="num">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {buckets.map((bucket) => (
-                <tr key={bucket.label}>
-                  <td>{bucket.label}</td>
-                  {KINDS.map((kind) => (
-                    <td key={kind} className="num">
-                      {bucket.counts[kind]}
-                    </td>
+        {buckets.length === 0 ? (
+          <p className="muted" style={{ fontSize: 12 }}>
+            Aucune action enregistrée pour le moment.
+          </p>
+        ) : (
+          <>
+            <div className="report-range">
+              <span>
+                Du {dateFormatter.format(new Date(rangeStart))} au{' '}
+                {dateFormatter.format(new Date(rangeLastDay))}
+              </span>
+              <span>
+                {buckets.length} période{buckets.length > 1 ? 's' : ''}
+                {buckets.length > 24 ? ' · faites défiler' : ''}
+              </span>
+            </div>
+            <div className="report-scroll">
+              <table className="data-table report-table">
+                <thead>
+                  <tr>
+                    <th>Période</th>
+                    {KINDS.map((kind) => (
+                      <th key={kind} className="num">
+                        {KIND_LABEL[kind]}
+                      </th>
+                    ))}
+                    <th className="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {buckets.map((bucket) => (
+                    <tr key={bucket.start}>
+                      <td>{bucket.label}</td>
+                      {KINDS.map((kind) => (
+                        <td key={kind} className="num">
+                          {bucket.counts[kind]}
+                        </td>
+                      ))}
+                      <td className="num report-total">{bucket.total}</td>
+                    </tr>
                   ))}
-                  <td className="num report-total">{bucket.total}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>Total</td>
-                {totals.map((value, index) => (
-                  <td key={KINDS[index]} className="num">
-                    {value}
-                  </td>
-                ))}
-                <td className="num report-total">{grandTotal}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total</td>
+                    {totals.map((value, index) => (
+                      <td key={KINDS[index]} className="num">
+                        {value}
+                      </td>
+                    ))}
+                    <td className="num report-total">{grandTotal}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </>
+        )}
 
         <p className="muted" style={{ fontSize: 11, lineHeight: 1.6 }}>
-          Les actions sont comptées à leur date d’enregistrement dans l’espace de travail.
-          L’export CSV reprend ce tableau.
+          Les actions sont comptées à leur date d’enregistrement, depuis la première
+          action de l’espace. L’export CSV reprend l’intégralité du tableau.
         </p>
       </div>
     </Modal>

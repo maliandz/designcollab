@@ -1542,9 +1542,42 @@ img {
   color: var(--muted);
 }
 
+.report-range {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.report-scroll {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  overscroll-behavior: contain;
+}
+
+.report-scroll .data-table {
+  min-width: 520px;
+}
+
 .report-table th,
 .report-table td {
+  padding: 8px 10px;
   white-space: nowrap;
+}
+
+.report-table th:first-child,
+.report-table td:first-child {
+  padding-left: 14px;
+}
+
+.report-table th:last-child,
+.report-table td:last-child {
+  padding-right: 14px;
 }
 
 .report-table .num {
@@ -1556,7 +1589,17 @@ img {
   font-weight: 600;
 }
 
-.report-table tfoot td {
+.report-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fcfaf8;
+}
+
+.report-scroll tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: #fcfaf8;
   border-top: 1px solid var(--line);
   font-weight: 600;
 }
