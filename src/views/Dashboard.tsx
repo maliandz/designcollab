@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   CalendarDays,
@@ -116,6 +116,25 @@ function CalendarCard({
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
+  // A day pinned open by a tap, for pointers that cannot hover.
+  const [openDay, setOpenDay] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openDay) return;
+    const closeOnOutsideTap = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest('.calendar-day.is-open')) return;
+      setOpenDay(null);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideTap);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideTap);
+  }, [openDay]);
+
+  function toggleDay(key: string) {
+    // Desktop keeps the hover-only behaviour; a tap pins the list on touch.
+    if (window.matchMedia('(hover: hover)').matches) return;
+    setOpenDay((current) => (current === key ? null : key));
+  }
 
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
@@ -132,6 +151,7 @@ function CalendarCard({
   }).format(month);
 
   function shiftMonth(delta: number) {
+    setOpenDay(null);
     setMonth(new Date(year, monthIndex + delta, 1));
   }
 
@@ -182,9 +202,13 @@ function CalendarCard({
               <div
                 className={`calendar-day${key === todayKey ? ' today' : ''}${
                   entries.length > 0 ? ' has-events' : ''
-                }`}
+                }${openDay === key ? ' is-open' : ''}`}
                 key={key}
                 tabIndex={entries.length > 0 ? 0 : undefined}
+                onClick={entries.length > 0 ? () => toggleDay(key) : undefined}
+                aria-expanded={
+                  entries.length > 0 && openDay !== null ? openDay === key : undefined
+                }
                 aria-label={
                   entries.length > 0
                     ? `${dayFormatter.format(date)} : ${entries
@@ -210,11 +234,12 @@ function CalendarCard({
                         type="button"
                         className="calendar-tip-row"
                         key={`${key}-${entryIndex}`}
-                        onClick={() =>
-                          entry.kind === 'project'
-                            ? onOpenProject(entry.id)
-                            : onOpenTask(entry.id)
-                        }
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setOpenDay(null);
+                          if (entry.kind === 'project') onOpenProject(entry.id);
+                          else onOpenTask(entry.id);
+                        }}
                       >
                         <i className={`calendar-dot ${entry.kind}`} />
                         <span className="calendar-tip-text">

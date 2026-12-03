@@ -1431,7 +1431,8 @@ img {
 
 .calendar-day:hover .calendar-tip,
 .calendar-day:focus-visible .calendar-tip,
-.calendar-day:focus-within .calendar-tip {
+.calendar-day:focus-within .calendar-tip,
+.calendar-day.is-open .calendar-tip {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -1445,7 +1446,8 @@ img {
 }
 
 .calendar-day:nth-child(7n):hover .calendar-tip,
-.calendar-day:nth-child(7n):focus-within .calendar-tip {
+.calendar-day:nth-child(7n):focus-within .calendar-tip,
+.calendar-day:nth-child(7n).is-open .calendar-tip {
   transform: translate(0, 0);
 }
 
@@ -1455,7 +1457,8 @@ img {
 }
 
 .calendar-day:nth-child(7n + 1):hover .calendar-tip,
-.calendar-day:nth-child(7n + 1):focus-within .calendar-tip {
+.calendar-day:nth-child(7n + 1):focus-within .calendar-tip,
+.calendar-day:nth-child(7n + 1).is-open .calendar-tip {
   transform: translate(0, 0);
 }
 
