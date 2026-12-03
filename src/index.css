@@ -1395,6 +1395,178 @@ img {
   gap: 6px;
 }
 
+.calendar-day.has-events {
+  cursor: help;
+  transition: background 0.14s ease;
+}
+
+.calendar-day.has-events:hover,
+.calendar-day.has-events:focus-visible {
+  background: #f5efeb;
+  outline: none;
+}
+
+.calendar-tip {
+  position: absolute;
+  z-index: 40;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  width: max-content;
+  max-width: 216px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 18px 38px rgba(20, 15, 12, 0.18);
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 5px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s;
+}
+
+.calendar-day:hover .calendar-tip,
+.calendar-day:focus-visible .calendar-tip,
+.calendar-day:focus-within .calendar-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.calendar-day:nth-child(7n) .calendar-tip {
+  left: auto;
+  right: -8px;
+  transform: translate(0, 5px);
+}
+
+.calendar-day:nth-child(7n):hover .calendar-tip,
+.calendar-day:nth-child(7n):focus-within .calendar-tip {
+  transform: translate(0, 0);
+}
+
+.calendar-day:nth-child(7n + 1) .calendar-tip {
+  left: -8px;
+  transform: translate(0, 5px);
+}
+
+.calendar-day:nth-child(7n + 1):hover .calendar-tip,
+.calendar-day:nth-child(7n + 1):focus-within .calendar-tip {
+  transform: translate(0, 0);
+}
+
+.calendar-tip-date {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.calendar-tip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.calendar-tip-row .calendar-dot {
+  margin-top: 4px;
+}
+
+.calendar-tip-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.calendar-tip-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.calendar-tip-meta {
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Activity report */
+
+.report-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.report-stat {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 10px 12px;
+  background: #fbf8f6;
+}
+
+.report-stat-label {
+  display: block;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.report-stat-value {
+  display: block;
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  text-transform: capitalize;
+}
+
+.report-stat-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.report-table th,
+.report-table td {
+  white-space: nowrap;
+}
+
+.report-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table .report-total {
+  font-weight: 600;
+}
+
+.report-table tfoot td {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .report-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Donut & legend */
 
 .donut-wrap {

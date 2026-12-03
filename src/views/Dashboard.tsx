@@ -20,12 +20,14 @@ import {
   PROJECT_STATUS_ORDER,
   PROJECT_STATUS_TONE,
   relativeTime,
+  TASK_STATUS_LABEL,
   tasksOfProject,
   totalStorage,
 } from '../lib';
 import { useApp } from '../store';
-import type { CreateKind, ProjectStatus, View } from '../types';
+import type { CreateKind, Project, ProjectStatus, Task, View } from '../types';
 import { Avatar, EmptyState, Pill, Progress } from '../components/ui';
+import { ActivityReport } from '../components/ActivityReport';
 
 const STATUS_COLORS: Record<ProjectStatus, string> = {
   'en-cours': '#191716',
@@ -62,13 +64,42 @@ function MetricCard({
   );
 }
 
-function CalendarCard({
-  projectDates,
-  taskDates,
-}: {
-  projectDates: Set<string>;
-  taskDates: Set<string>;
-}) {
+type CalendarEntry = {
+  kind: 'project' | 'task';
+  label: string;
+  meta: string;
+};
+
+function CalendarCard({ projects, tasks }: { projects: Project[]; tasks: Task[] }) {
+  const dayFormatter = new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+
+  const entriesByDay = new Map<string, CalendarEntry[]>();
+  const addEntry = (key: string, entry: CalendarEntry) => {
+    const list = entriesByDay.get(key);
+    if (list) list.push(entry);
+    else entriesByDay.set(key, [entry]);
+  };
+  projects.forEach((project) => {
+    addEntry(project.deadline, {
+      kind: 'project',
+      label: project.name,
+      meta: `Projet · ${PROJECT_STATUS_LABEL[project.status]}`,
+    });
+  });
+  tasks
+    .filter((task) => task.status !== 'termine')
+    .forEach((task) => {
+      addEntry(task.dueDate, {
+        kind: 'task',
+        label: task.title,
+        meta: `Tâche · ${TASK_STATUS_LABEL[task.status]}`,
+      });
+    });
+
   const [month, setMonth] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
@@ -130,13 +161,25 @@ function CalendarCard({
             if (day === null) {
               return <span className="calendar-day is-empty" key={`empty-${index}`} />;
             }
-            const key = dateKey(new Date(year, monthIndex, day));
-            const hasProject = projectDates.has(key);
-            const hasTask = taskDates.has(key);
+            const date = new Date(year, monthIndex, day);
+            const key = dateKey(date);
+            const entries = entriesByDay.get(key) ?? [];
+            const hasProject = entries.some((entry) => entry.kind === 'project');
+            const hasTask = entries.some((entry) => entry.kind === 'task');
             return (
-              <span
-                className={`calendar-day${key === todayKey ? ' today' : ''}`}
+              <div
+                className={`calendar-day${key === todayKey ? ' today' : ''}${
+                  entries.length > 0 ? ' has-events' : ''
+                }`}
                 key={key}
+                tabIndex={entries.length > 0 ? 0 : undefined}
+                aria-label={
+                  entries.length > 0
+                    ? `${dayFormatter.format(date)} : ${entries
+                        .map((entry) => entry.label)
+                        .join(', ')}`
+                    : undefined
+                }
               >
                 <span className="calendar-day-number">{day}</span>
                 {(hasProject || hasTask) && (
@@ -145,7 +188,26 @@ function CalendarCard({
                     {hasTask && <i className="calendar-dot task" />}
                   </span>
                 )}
-              </span>
+                {entries.length > 0 && (
+                  <span className="calendar-tip" role="tooltip">
+                    <span className="calendar-tip-date">
+                      {dayFormatter.format(date)}
+                    </span>
+                    {entries.map((entry, entryIndex) => (
+                      <span
+                        className="calendar-tip-row"
+                        key={`${key}-${entryIndex}`}
+                      >
+                        <i className={`calendar-dot ${entry.kind}`} />
+                        <span className="calendar-tip-text">
+                          <span className="calendar-tip-label">{entry.label}</span>
+                          <span className="calendar-tip-meta">{entry.meta}</span>
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </div>
             );
           })}
         </div>
@@ -172,6 +234,7 @@ export function Dashboard({
   onCreate: (kind: CreateKind) => void;
 }) {
   const { data, me } = useApp();
+  const [reportOpen, setReportOpen] = useState(false);
   const projects = data.projects;
   const activeProjects = projects.filter((project) => project.status === 'en-cours').length;
   const openTasks = data.tasks.filter((task) => task.status !== 'termine').length;
@@ -245,13 +308,6 @@ export function Dashboard({
       circumference;
     return { ...segment, length, offset };
   });
-
-  const projectDates = new Set(projects.map((project) => project.deadline));
-  const taskDates = new Set(
-    data.tasks
-      .filter((task) => task.status !== 'termine')
-      .map((task) => task.dueDate),
-  );
 
   return (
     <>
@@ -416,9 +472,18 @@ export function Dashboard({
                 <div className="card-title">Activité</div>
                 <div className="card-sub">Les sept derniers jours dans votre espace</div>
               </div>
-              <div className="chart-summary">
-                <span className="chart-total">{weekTotal}</span>
-                <span className="chart-total-label">actions</span>
+              <div className="head-actions">
+                <div className="chart-summary">
+                  <span className="chart-total">{weekTotal}</span>
+                  <span className="chart-total-label">actions</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setReportOpen(true)}
+                >
+                  Rapport
+                </button>
               </div>
             </div>
             <div className="card-body chart-area">
@@ -502,7 +567,7 @@ export function Dashboard({
         </div>
 
         <aside className="dash-side">
-          <CalendarCard projectDates={projectDates} taskDates={taskDates} />
+          <CalendarCard projects={projects} tasks={data.tasks} />
 
           <section className="card">
             <div className="card-head">
@@ -600,6 +665,7 @@ export function Dashboard({
           </section>
         </aside>
       </div>
+      {reportOpen && <ActivityReport onClose={() => setReportOpen(false)} />}
     </>
   );
 }
