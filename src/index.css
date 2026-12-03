@@ -1680,6 +1680,61 @@ img {
   background: var(--ink);
 }
 
+.report-select {
+  width: auto;
+  min-width: 170px;
+  height: 38px;
+  border-radius: 999px;
+}
+
+.report-projects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+
+.report-project {
+  min-width: 0;
+}
+
+.report-project-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.report-project-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-project-value {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-project-value i {
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.report-project-meta {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
 .report-scroll.tall {
   max-height: 460px;
 }
@@ -1754,6 +1809,14 @@ img {
 
   .report-segmented {
     width: 100%;
+  }
+
+  .report-select {
+    width: 100%;
+  }
+
+  .report-projects {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

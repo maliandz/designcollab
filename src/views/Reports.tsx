@@ -5,6 +5,7 @@ import {
   ACTIVITY_KIND_LABEL,
   activityTotal,
   buildActivityBuckets,
+  buildProjectBreakdown,
   exportActivityCsv,
   GRANULARITY_LABEL,
   GRANULARITY_ORDER,
@@ -37,8 +38,14 @@ function periodCountLabel(count: number, granularity: Granularity): string {
 export function Reports() {
   const { data } = useApp();
   const [granularity, setGranularity] = useState<Granularity>('semaine');
+  const [memberFilter, setMemberFilter] = useState<string>('all');
 
-  const buckets = buildActivityBuckets(granularity, data.activity);
+  const activity =
+    memberFilter === 'all'
+      ? data.activity
+      : data.activity.filter((entry) => entry.memberId === memberFilter);
+  const buckets = buildActivityBuckets(granularity, activity);
+  const projectRows = buildProjectBreakdown(activity, data);
   const totals = sumActivityCounts(buckets);
   const grandTotal = activityTotal(totals);
 
@@ -58,7 +65,7 @@ export function Reports() {
   );
 
   const memberCounts = new Map<string, number>();
-  for (const entry of data.activity) {
+  for (const entry of activity) {
     const at = parseDate(entry.createdAt).getTime();
     if (at < rangeStart || at >= rangeEnd) continue;
     memberCounts.set(entry.memberId, (memberCounts.get(entry.memberId) ?? 0) + 1);
@@ -98,6 +105,19 @@ export function Reports() {
           </p>
         </div>
         <div className="greeting-actions">
+          <select
+            className="select report-select"
+            value={memberFilter}
+            onChange={(event) => setMemberFilter(event.target.value)}
+            aria-label="Filtrer par membre"
+          >
+            <option value="all">Tout le studio</option>
+            {data.members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.name}
+              </option>
+            ))}
+          </select>
           <div className="segmented report-segmented">
             {GRANULARITY_ORDER.map((option) => (
               <button
@@ -236,6 +256,50 @@ export function Reports() {
           </div>
         </section>
       </div>
+
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <div className="card-title">Par projet</div>
+            <div className="card-sub">
+              Actions rattachées à chaque projet, membre le plus actif
+            </div>
+          </div>
+          <span className="tag">{projectRows.length} projets</span>
+        </div>
+        <div className="card-body">
+          {activity.length === 0 ? (
+            <p className="muted" style={{ fontSize: 12 }}>
+              Aucune action pour ce filtre.
+            </p>
+          ) : (
+            <div className="report-projects">
+              {projectRows.map((row) => (
+                <div className="report-project" key={row.id ?? 'unattached'}>
+                  <div className="report-project-head">
+                    <span className="report-project-name">{row.name}</span>
+                    <span className="report-project-value">
+                      {row.count}
+                      <i>{Math.round(row.share * 100)}%</i>
+                    </span>
+                  </div>
+                  <div className="report-kind-track">
+                    <span
+                      className="report-kind-fill"
+                      style={{ width: `${row.share * 100}%` }}
+                    />
+                  </div>
+                  <span className="report-project-meta">
+                    {row.topMemberName
+                      ? `Principalement ${row.topMemberName}`
+                      : 'Aucune action'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
       <section className="card">
         <div className="card-head">

@@ -1,5 +1,5 @@
 import { dateKey, parseDate } from './lib';
-import type { Activity, ActivityKind } from './types';
+import type { Activity, ActivityKind, AppData } from './types';
 
 export type Granularity = 'jour' | 'semaine' | 'mois';
 
@@ -156,6 +156,81 @@ export function buildActivityBuckets(
   }
 
   return buckets;
+}
+
+export type ProjectBreakdownRow = {
+  id: string | null;
+  name: string;
+  count: number;
+  share: number;
+  topMemberName: string | null;
+};
+
+type BreakdownData = Pick<AppData, 'projects' | 'tasks' | 'files' | 'members'>;
+
+const QUOTED_NAME = /«\s*([^»]+?)\s*»/g;
+
+/** Activities only carry their sentence, so the project is read back from it. */
+function projectIdOfActivity(
+  entry: Activity,
+  data: BreakdownData,
+): string | null {
+  for (const match of entry.text.matchAll(QUOTED_NAME)) {
+    const name = match[1];
+    const task = data.tasks.find((item) => item.title === name);
+    if (task) return task.projectId;
+    const project = data.projects.find((item) => item.name === name);
+    if (project) return project.id;
+    const file = data.files.find((item) => item.name === name);
+    if (file) return file.projectId;
+  }
+  const project = data.projects.find((item) => entry.text.includes(item.name));
+  return project ? project.id : null;
+}
+
+export function buildProjectBreakdown(
+  activity: Activity[],
+  data: BreakdownData,
+): ProjectBreakdownRow[] {
+  const counts = new Map<string | null, number>();
+  const memberTally = new Map<string | null, Map<string, number>>();
+
+  for (const entry of activity) {
+    const projectId = projectIdOfActivity(entry, data);
+    counts.set(projectId, (counts.get(projectId) ?? 0) + 1);
+    const tally = memberTally.get(projectId) ?? new Map<string, number>();
+    tally.set(entry.memberId, (tally.get(entry.memberId) ?? 0) + 1);
+    memberTally.set(projectId, tally);
+  }
+
+  const total = activity.length;
+  const rows: ProjectBreakdownRow[] = data.projects.map((project) => ({
+    id: project.id,
+    name: project.name,
+    count: counts.get(project.id) ?? 0,
+    share: total === 0 ? 0 : (counts.get(project.id) ?? 0) / total,
+    topMemberName: null,
+  }));
+
+  const unattached = counts.get(null) ?? 0;
+  if (unattached > 0) {
+    rows.push({
+      id: null,
+      name: 'Sans projet rattaché',
+      count: unattached,
+      share: total === 0 ? 0 : unattached / total,
+      topMemberName: null,
+    });
+  }
+
+  for (const row of rows) {
+    const tally = memberTally.get(row.id);
+    if (!tally) continue;
+    const [topId] = [...tally.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+    row.topMemberName = data.members.find((member) => member.id === topId)?.name ?? null;
+  }
+
+  return rows.sort((a, b) => b.count - a.count);
 }
 
 export function sumActivityCounts(buckets: ActivityBucket[]): ActivityCounts {
