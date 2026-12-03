@@ -54,7 +54,7 @@ const monthFormatter = new Intl.DateTimeFormat('fr-FR', {
 const monthShortFormatter = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
 const dayNumberFormatter = new Intl.DateTimeFormat('fr-FR', { day: 'numeric' });
 
-export function emptyActivityCounts(): ActivityCounts {
+function emptyActivityCounts(): ActivityCounts {
   return { project: 0, task: 0, file: 0, comment: 0, client: 0 };
 }
 

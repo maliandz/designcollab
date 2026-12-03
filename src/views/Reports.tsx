@@ -10,6 +10,7 @@ import {
   GRANULARITY_ORDER,
   startOfDay,
   sumActivityCounts,
+  type ActivityBucket,
   type Granularity,
 } from '../report';
 import { parseDate } from '../lib';
@@ -49,28 +50,20 @@ export function Reports() {
   const average =
     buckets.length === 0 ? 0 : Math.round((grandTotal / buckets.length) * 10) / 10;
 
-  let busiest: { label: string; total: number } | null = null;
-  for (const bucket of buckets) {
-    if (bucket.total > 0 && (!busiest || bucket.total > busiest.total)) {
-      busiest = { label: bucket.label, total: bucket.total };
-    }
-  }
+  const busiest = buckets.reduce<ActivityBucket | null>(
+    (best, bucket) =>
+      bucket.total > 0 && (!best || bucket.total > best.total) ? bucket : best,
+    null,
+  );
 
   const memberCounts = new Map<string, number>();
   for (const entry of data.activity) {
     const at = parseDate(entry.createdAt).getTime();
-    if (at >= rangeStart && at < rangeEnd) {
-      memberCounts.set(entry.memberId, (memberCounts.get(entry.memberId) ?? 0) + 1);
-    }
+    if (at < rangeStart || at >= rangeEnd) continue;
+    memberCounts.set(entry.memberId, (memberCounts.get(entry.memberId) ?? 0) + 1);
   }
-  let topMemberId = '';
-  let topMemberCount = 0;
-  memberCounts.forEach((count, memberId) => {
-    if (count > topMemberCount) {
-      topMemberCount = count;
-      topMemberId = memberId;
-    }
-  });
+  const [topMemberId, topMemberCount = 0] =
+    [...memberCounts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
   const topMember = data.members.find((member) => member.id === topMemberId);
 
   const kindRows = ACTIVITY_KINDS.map((kind) => ({
@@ -251,15 +244,6 @@ export function Reports() {
               {rangeLabel} · {periodCountLabel(buckets.length, granularity)}
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => exportActivityCsv(buckets, granularity)}
-            disabled={buckets.length === 0}
-          >
-            <Download size={14} />
-            CSV
-          </button>
         </div>
         <div className="card-body">
           {buckets.length === 0 ? (
