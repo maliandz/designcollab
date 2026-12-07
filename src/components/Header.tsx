@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Asterisk,
   Bell,
+  Search,
   CalendarDays,
   ChevronDown,
   FileUp,
@@ -20,11 +21,13 @@ export function Header({
   onCreate,
   onOpenSettings,
   onOpenDashboard,
+  onOpenSearch,
 }: {
   onToggleSidebar: () => void;
   onCreate: (kind: CreateKind) => void;
   onOpenSettings: () => void;
   onOpenDashboard: () => void;
+  onOpenSearch: () => void;
 }) {
   const { data, me } = useApp();
   const [openMenu, setOpenMenu] = useState<'notif' | 'create' | null>(null);
@@ -83,6 +86,14 @@ export function Header({
       </div>
 
       <div className="topbar-actions" ref={menuRef}>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Rechercher (Ctrl+K)"
+          onClick={onOpenSearch}
+        >
+          <Search size={18} />
+        </button>
         <div className="menu-wrap">
           <button
             type="button"

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { AiImportModal } from './components/AiImportModal';
+import { SearchModal } from './components/SearchModal';
 import { FileModal, ProjectModal, TaskModal } from './components/CreateModals';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -33,11 +34,23 @@ export default function App() {
   const [createProjectId, setCreateProjectId] = useState<string | undefined>(undefined);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [view]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   if (status === 'loading') {
     return <WorkspaceSkeleton />;
@@ -85,6 +98,7 @@ export default function App() {
         onCreate={startCreate}
         onOpenSettings={() => navigate({ name: 'settings' })}
         onOpenDashboard={() => navigate({ name: 'dashboard' })}
+        onOpenSearch={() => setSearchOpen(true)}
       />
 
       <div className="app-body">
@@ -174,6 +188,13 @@ export default function App() {
         <Sparkles size={23} strokeWidth={1.9} />
       </button>
 
+      {searchOpen && (
+        <SearchModal
+          onClose={() => setSearchOpen(false)}
+          navigate={navigate}
+          onOpenTask={setOpenTaskId}
+        />
+      )}
       {aiOpen && (
         <AiImportModal
           onClose={() => setAiOpen(false)}
