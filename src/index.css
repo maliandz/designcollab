@@ -4578,31 +4578,6 @@ html :focus-visible {
   padding: 24px;
 }
 
-.app-loading-mark {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  display: grid;
-  place-items: center;
-  background: #fff;
-  border: 1px solid var(--line);
-}
-
-.spinner {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-  border-top-color: var(--ink);
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .kanban-col.drop-target {
   border-color: var(--ink);
   background: var(--line);
@@ -4615,7 +4590,6 @@ html :focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner,
   .sk::after,
   .local-dot.sync-saving {
     animation: none;
