@@ -103,13 +103,15 @@ export async function planDocuments(env, body) {
       body: JSON.stringify({
         model,
         temperature: 0.2,
+        max_tokens: 2048,
         response_format: { type: 'json_object' },
+        thinking: { type: 'disabled' },
         messages: [
           { role: 'system', content: AI_SYSTEM_PROMPT },
           { role: 'user', content: userPrompt },
         ],
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(60000),
     });
   } catch (error) {
     console.error('AI request failed', error);

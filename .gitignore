@@ -12,3 +12,4 @@ electron/seed.json
 electron/.seed.mjs
 *.tmp
 .zai-key
+.dev.vars
