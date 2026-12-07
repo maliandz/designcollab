@@ -330,6 +330,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       if (now - last < 1000) return;
       last = now;
+      // Show the skeleton while the background refresh is in flight, so the
+      // reload is visible instead of happening silently behind the UI.
+      setStatus('loading');
       void reload();
     }
     window.addEventListener('focus', refreshIfIdle);
