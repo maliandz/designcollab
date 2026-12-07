@@ -2,6 +2,7 @@ import {
   CalendarDays,
   Clock,
   FolderKanban,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import {
@@ -26,7 +27,7 @@ export function TaskDetailModal({
   onClose: () => void;
   onOpenProject: (projectId: string) => void;
 }) {
-  const { data, updateTaskStatus } = useApp();
+  const { data, updateTaskStatus, deleteTask } = useApp();
   const task = data.tasks.find((item) => item.id === taskId);
 
   if (!task) {
@@ -59,6 +60,21 @@ export function TaskDetailModal({
       onClose={onClose}
       footer={
         <>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => {
+              const confirmed = window.confirm(
+                `Supprimer la tâche « ${task.title} » ?\n\nElle sera retirée du tableau et ses commentaires seront perdus.`,
+              );
+              if (!confirmed) return;
+              deleteTask(task.id);
+              onClose();
+            }}
+          >
+            <Trash2 size={15} />
+            Supprimer
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"

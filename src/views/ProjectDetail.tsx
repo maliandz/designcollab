@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -5,6 +6,7 @@ import {
   Clock,
   FolderKanban,
   Plus,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { Comments } from '../components/Comments';
@@ -44,7 +46,9 @@ export function ProjectDetail({
   onCreate: (kind: CreateKind, projectId?: string) => void;
   onOpenTask: (id: string) => void;
 }) {
-  const { data, updateTaskStatus } = useApp();
+  const { data, updateTaskStatus, deleteProject } = useApp();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const project = data.projects.find((item) => item.id === projectId);
 
   if (!project) {
@@ -120,8 +124,38 @@ export function ProjectDetail({
             <Plus size={16} />
             Nouvelle tâche
           </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={deleting}
+            onClick={() => {
+              const confirmed = window.confirm(
+                `Supprimer le projet « ${project.name} » ?\n\nSes ${tasks.length} tâche(s), ses fichiers et ses commentaires seront supprimés définitivement.`,
+              );
+              if (!confirmed) return;
+              setDeleting(true);
+              setDeleteError('');
+              void deleteProject(project.id).then((result) => {
+                setDeleting(false);
+                if (!result.ok) {
+                  setDeleteError(result.error ?? 'Suppression impossible.');
+                  return;
+                }
+                navigate({ name: 'projects' });
+              });
+            }}
+          >
+            <Trash2 size={16} />
+            {deleting ? 'Suppression…' : 'Supprimer'}
+          </button>
         </div>
       </div>
+
+      {deleteError && (
+        <div className="field-error" role="alert" style={{ marginBottom: 12 }}>
+          {deleteError}
+        </div>
+      )}
 
       <div className="detail-grid">
         <div className="detail-main">

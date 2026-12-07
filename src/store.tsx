@@ -83,6 +83,8 @@ interface AppContextValue {
   createFile: (input: FileInput) => string;
   uploadFile: (file: File, input: Omit<FileInput, 'size'>) => Promise<string>;
   deleteFile: (id: string) => Promise<ActionResult>;
+  deleteProject: (id: string) => Promise<ActionResult>;
+  deleteTask: (id: string) => ActionResult;
   updateTaskStatus: (id: string, status: TaskStatus) => void;
   addComment: (targetType: TargetType, targetId: string, body: string) => void;
   updateProfile: (patch: {
@@ -489,6 +491,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }
 
+    function deleteTask(id: string): ActionResult {
+      const task = dataRef.current.tasks.find((item) => item.id === id);
+      if (!task) return { ok: false, error: 'Tâche introuvable.' };
+      mutate((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((item) => item.id !== id),
+        comments: prev.comments.filter(
+          (item) => !(item.targetType === 'task' && item.targetId === id),
+        ),
+        activity: [
+          makeActivity(actorId(), 'task', `a supprimé la tâche « ${task.title} »`),
+          ...prev.activity,
+        ],
+      }));
+      return { ok: true };
+    }
+
+    // A project takes its tasks, its files and their comments with it. Uploaded
+    // files are erased on the server first, so no orphan copies stay behind.
+    async function deleteProject(id: string): Promise<ActionResult> {
+      const project = dataRef.current.projects.find((item) => item.id === id);
+      if (!project) return { ok: false, error: 'Projet introuvable.' };
+
+      const remoteIds = dataRef.current.files
+        .filter((item) => item.projectId === id && item.remoteId)
+        .map((item) => item.remoteId as string);
+      for (const remoteId of remoteIds) {
+        const response = await fetch(`/api/files/${remoteId}`, { method: 'DELETE' });
+        if (!response.ok) {
+          return { ok: false, error: 'Suppression des fichiers du projet impossible.' };
+        }
+      }
+      if (remoteIds.length) await reload();
+
+      const taskIds = new Set(
+        dataRef.current.tasks
+          .filter((item) => item.projectId === id)
+          .map((item) => item.id),
+      );
+      const fileIds = new Set(
+        dataRef.current.files
+          .filter((item) => item.projectId === id)
+          .map((item) => item.id),
+      );
+      mutate((prev) => ({
+        ...prev,
+        projects: prev.projects.filter((item) => item.id !== id),
+        tasks: prev.tasks.filter((item) => item.projectId !== id),
+        files: prev.files.filter((item) => item.projectId !== id),
+        comments: prev.comments.filter((item) => {
+          if (item.targetType === 'project' && item.targetId === id) return false;
+          if (item.targetType === 'task' && taskIds.has(item.targetId)) return false;
+          if (item.targetType === 'file' && fileIds.has(item.targetId)) return false;
+          return true;
+        }),
+        activity: [
+          makeActivity(actorId(), 'project', `a supprimé le projet « ${project.name} »`),
+          ...prev.activity,
+        ],
+      }));
+      return { ok: true };
+    }
+
     async function deleteFile(id: string): Promise<ActionResult> {
       const record = dataRef.current.files.find((item) => item.id === id);
       if (!record) return { ok: false, error: 'Fichier introuvable.' };
@@ -650,6 +715,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadMembers,
       setMemberStatus,
       deleteFile,
+      deleteProject,
+      deleteTask,
     };
   }, [data, me, user, role, roleLabel, status, saveState, accounts]);
 
