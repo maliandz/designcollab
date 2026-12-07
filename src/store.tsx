@@ -259,6 +259,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   function scheduleSave(next: AppData) {
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       savingRef.current = persist(next);
     }, SAVE_DELAY);
   }
@@ -315,6 +316,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void reload();
+  }, []);
+
+  // Coming back to the tab or window should show what changed elsewhere.
+  // Local edits still waiting to be saved win, so a refresh never drops them.
+  useEffect(() => {
+    let last = 0;
+    function refreshIfIdle() {
+      if (document.visibilityState === 'hidden') return;
+      if (timerRef.current || savingRef.current) return;
+      const now = Date.now();
+      if (now - last < 1000) return;
+      last = now;
+      void reload();
+    }
+    window.addEventListener('focus', refreshIfIdle);
+    document.addEventListener('visibilitychange', refreshIfIdle);
+    return () => {
+      window.removeEventListener('focus', refreshIfIdle);
+      document.removeEventListener('visibilitychange', refreshIfIdle);
+    };
   }, []);
 
   useEffect(() => {
