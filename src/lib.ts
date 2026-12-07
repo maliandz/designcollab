@@ -78,6 +78,14 @@ const LEGACY_COLORS: Record<string, string> = {
   '#8C6A4F': '#4B7BB5',
   '#4F6D7A': '#55701F',
   '#6B4B5D': '#4B7BB5',
+  // Swatches from the worker's old member palette.
+  '#4B5D3A': '#5A7C3A',
+  '#7A4B2A': '#2C4A6E',
+  '#3F4C6B': '#3E6E9E',
+  '#2F5D62': '#4B7BB5',
+  // Two avatar swatches dropped from AVATAR_COLORS.
+  '#8A7B6A': '#6B7A90',
+  '#3A3532': '#0F1E33',
 };
 
 /** Rewrites legacy warm member, client and project colours in place. */

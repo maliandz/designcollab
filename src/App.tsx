@@ -3,6 +3,7 @@ import { FileModal, ProjectModal, TaskModal } from './components/CreateModals';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { TaskDetailModal } from './components/TaskDetailModal';
+import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 import { useApp } from './store';
 import type { CreateKind, View } from './types';
 import { AuthView } from './views/AuthView';
@@ -39,14 +40,7 @@ export default function App() {
   }, [view]);
 
   if (status === 'loading') {
-    return (
-      <div className="app-loading" role="status">
-        <span className="app-loading-mark">
-          <span className="spinner" aria-hidden="true" />
-        </span>
-        Chargement de l’espace de travail…
-      </div>
-    );
+    return <WorkspaceSkeleton />;
   }
 
   if (status === 'error') {

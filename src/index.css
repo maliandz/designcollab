@@ -4341,6 +4341,228 @@ html :focus-visible {
   }
 }
 
+/* Skeleton shown while the workspace bootstrap is in flight */
+
+.sk {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--sky-2);
+  border-radius: 8px;
+}
+
+.sk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+  animation: sk-sweep 1.5s var(--ease) infinite;
+}
+
+@keyframes sk-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.sk-topbar {
+  height: 78px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 24px 0 22px;
+}
+
+.sk-spacer {
+  flex: 1;
+}
+
+.sk-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  flex: none;
+}
+
+.sk-mark-side {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+}
+
+.sk-line {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.sk-w-brand {
+  width: 128px;
+}
+
+.sk-w-card {
+  width: 150px;
+}
+
+.sk-pill {
+  width: 104px;
+  height: 34px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.sk-pill-wide {
+  width: 132px;
+  height: 42px;
+}
+
+.sk-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.sk-sidebar {
+  width: 88px;
+  flex: 0 0 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0 18px;
+  border-right: 1px solid var(--line);
+}
+
+.sk-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.sk-nav {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+}
+
+.sk-nav-foot {
+  margin-top: auto;
+}
+
+.sk-content {
+  padding-top: 22px;
+}
+
+.sk-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sk-title {
+  width: min(320px, 46%);
+  height: 40px;
+  border-radius: 12px;
+}
+
+.sk-sub {
+  width: min(240px, 34%);
+  height: 12px;
+}
+
+.sk-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sk-metric {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 8px;
+}
+
+.sk-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  flex: none;
+}
+
+.sk-metric-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sk-number {
+  width: 42px;
+  height: 24px;
+}
+
+.sk-label {
+  width: 70%;
+  height: 10px;
+}
+
+.sk-card {
+  padding: 22px 0 8px;
+}
+
+.sk-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 24px 18px;
+}
+
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.sk-chip {
+  width: 84px;
+  height: 24px;
+  flex: none;
+}
+
+.sk-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .sk-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .sk-sidebar {
+    display: none;
+  }
+
+  .sk-row .sk-chip,
+  .sk-row .sk-line:last-child {
+    display: none;
+  }
+}
+
 .app-loading {
   height: 100vh;
   height: 100dvh;
@@ -4394,6 +4616,7 @@ html :focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .spinner,
+  .sk::after,
   .local-dot.sync-saving {
     animation: none;
   }
