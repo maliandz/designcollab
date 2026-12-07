@@ -4666,13 +4666,14 @@ html :focus-visible {
   gap: 16px;
 }
 
-.ai-files {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.ai-docs {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.ai-add {
+  align-self: flex-start;
 }
 
 .ai-file {
@@ -4803,9 +4804,32 @@ html :focus-visible {
 
 .ai-row-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 132px 106px;
+  grid-template-columns: minmax(0, 1fr) 148px;
   gap: 8px;
   margin-top: 7px;
+  max-width: 360px;
+}
+
+.ai-row.blocked {
+  opacity: 0.6;
+}
+
+.ai-row-client {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+
+.ai-row-client .select {
+  max-width: 220px;
+}
+
+.ai-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--amber-ink);
 }
 
 .select-sm,

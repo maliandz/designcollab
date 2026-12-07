@@ -354,10 +354,12 @@ export function FileModal({
   defaultProjectId,
   onClose,
   onCreated,
+  onUploaded,
 }: {
   defaultProjectId?: string;
   onClose: () => void;
   onCreated: (id: string) => void;
+  onUploaded?: (file: File) => void;
 }) {
   const { data, createFile, uploadFile } = useApp();
   const [name, setName] = useState('');
@@ -403,6 +405,7 @@ export function FileModal({
           kind,
           description,
         });
+        onUploaded?.(selectedFile);
         onCreated(id);
         return;
       }
