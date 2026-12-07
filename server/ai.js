@@ -89,7 +89,7 @@ export async function planDocuments(env, body) {
     blocks.join('\n\n'),
   ].join('\n\n');
 
-  const base = String(env.ZAI_API_BASE ?? AI_DEFAULT_BASE).replace(/\/+$/, '');
+  const base = (String(env.ZAI_API_BASE ?? '').trim() || AI_DEFAULT_BASE).replace(/\/+$/, '');
   const model = String(env.ZAI_MODEL ?? AI_DEFAULT_MODEL).trim() || AI_DEFAULT_MODEL;
 
   let response;
