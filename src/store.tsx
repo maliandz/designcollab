@@ -9,6 +9,7 @@ import {
 } from 'react';
 import {
   fileKindFromName,
+  parseDate,
   retintLegacyColors,
   TASK_STATUS_LABEL,
   uid,
@@ -46,6 +47,7 @@ const EMPTY_DATA: AppData = {
   comments: [],
   activity: [],
   preferences: { density: 'confort', notifications: true },
+  templates: [],
 };
 
 interface WorkspaceUser {
@@ -79,6 +81,9 @@ interface AppContextValue {
   exportData: () => void;
   reload: () => Promise<void>;
   createProject: (input: ProjectInput) => string;
+  saveProjectAsTemplate: (projectId: string) => string | null;
+  createProjectFromTemplate: (templateId: string, name?: string) => string | null;
+  deleteTemplate: (id: string) => void;
   createTask: (input: TaskInput) => string;
   createFile: (input: FileInput) => string;
   uploadFile: (file: File, input: Omit<FileInput, 'size'>) => Promise<string>;
@@ -306,7 +311,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await persist(seeded);
         return;
       }
-      const loaded = { ...(body.data as AppData), accounts: [] };
+      const loaded = { ...(body.data as AppData), accounts: [], templates: (body.data as AppData).templates ?? [] };
       applyData(loaded);
       setStatus('ready');
       // A workspace saved before the blue restyle keeps its warm avatar colours.
@@ -419,6 +424,104 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ],
       }));
       return project.id;
+    }
+
+    function saveProjectAsTemplate(projectId: string): string | null {
+      const project = dataRef.current.projects.find((item) => item.id === projectId);
+      if (!project) return null;
+      const tasks = dataRef.current.tasks.filter((item) => item.projectId === projectId);
+      const baseDeadline = parseDate(project.deadline).getTime();
+      const templateTasks = tasks.map((task) => ({
+        title: task.title,
+        description: task.description,
+        priority: task.priority,
+        dueOffsetDays: Math.round(
+          (parseDate(task.dueDate).getTime() - baseDeadline) / 86400000,
+        ),
+      }));
+      const template = {
+        id: uid('tpl'),
+        name: project.name,
+        description: project.description,
+        color: project.color,
+        team: [...project.team],
+        tasks: templateTasks,
+        createdAt: new Date().toISOString(),
+      };
+      mutate((prev) => ({
+        ...prev,
+        templates: [template, ...prev.templates],
+        activity: [
+          makeActivity(actorId(), 'project', `a enregistré le modèle « ${project.name} »`),
+          ...prev.activity,
+        ],
+      }));
+      return template.id;
+    }
+
+    function createProjectFromTemplate(
+      templateId: string,
+      name?: string,
+    ): string | null {
+      const template = dataRef.current.templates.find((item) => item.id === templateId);
+      if (!template) return null;
+      const projectName = (name?.trim() || template.name).trim();
+      const deadlineDate = new Date();
+      deadlineDate.setDate(deadlineDate.getDate() + 21);
+      const deadline = `${deadlineDate.getFullYear()}-${String(
+        deadlineDate.getMonth() + 1,
+      ).padStart(2, '0')}-${String(deadlineDate.getDate()).padStart(2, '0')}`;
+      const project = {
+        id: uid('prj'),
+        name: projectName,
+        description: template.description,
+        status: 'en-cours' as const,
+        deadline,
+        color: template.color,
+        team: [...template.team],
+        createdAt: new Date().toISOString(),
+      };
+      const assigneeFallback = template.team[0] ?? actorId();
+      const newTasks = template.tasks.map((taskTemplate) => {
+        const due = new Date(deadlineDate);
+        due.setDate(due.getDate() + taskTemplate.dueOffsetDays);
+        const dueDate = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(
+          2,
+          '0',
+        )}-${String(due.getDate()).padStart(2, '0')}`;
+        return {
+          id: uid('tsk'),
+          title: taskTemplate.title,
+          description: taskTemplate.description,
+          projectId: project.id,
+          assigneeId: assigneeFallback,
+          dueDate,
+          priority: taskTemplate.priority,
+          status: 'a-faire' as const,
+          createdAt: new Date().toISOString(),
+        };
+      });
+      mutate((prev) => ({
+        ...prev,
+        projects: [project, ...prev.projects],
+        tasks: [...newTasks, ...prev.tasks],
+        activity: [
+          makeActivity(
+            actorId(),
+            'project',
+            `a créé le projet « ${project.name} » depuis un modèle`,
+          ),
+          ...prev.activity,
+        ],
+      }));
+      return project.id;
+    }
+
+    function deleteTemplate(id: string) {
+      mutate((prev) => ({
+        ...prev,
+        templates: prev.templates.filter((item) => item.id !== id),
+      }));
     }
 
     function createTask(input: TaskInput): string {
@@ -707,6 +810,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       exportData,
       reload,
       createProject,
+      saveProjectAsTemplate,
+      createProjectFromTemplate,
+      deleteTemplate,
       createTask,
       createFile,
       uploadFile,

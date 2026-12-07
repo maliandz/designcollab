@@ -32,6 +32,27 @@ export function Header({
   const { data, me } = useApp();
   const [openMenu, setOpenMenu] = useState<'notif' | 'create' | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [lastSeen, setLastSeen] = useState<string>(() => {
+    try {
+      const stored = window.localStorage.getItem('dc:lastSeenActivity');
+      if (stored) return stored;
+    } catch {
+      // ignore
+    }
+    return new Date().toISOString();
+  });
+
+  const unreadCount = data.activity.filter(
+    (entry) => entry.createdAt > lastSeen,
+  ).length;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('dc:lastSeenActivity', lastSeen);
+    } catch {
+      // ignore
+    }
+  }, [lastSeen]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -100,10 +121,18 @@ export function Header({
             className="icon-btn"
             aria-label="Activités récentes"
             aria-expanded={openMenu === 'notif'}
-            onClick={() => setOpenMenu(openMenu === 'notif' ? null : 'notif')}
+            onClick={() => {
+              const next = openMenu === 'notif' ? null : 'notif';
+              setOpenMenu(next);
+              if (next === 'notif') setLastSeen(new Date().toISOString());
+            }}
           >
             <Bell size={18} />
-            {data.preferences.notifications && <span className="notif-dot" />}
+            {unreadCount > 0 && (
+              <span className="notif-badge" aria-label={`${unreadCount} non lues`}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
           </button>
           {openMenu === 'notif' && (
             <div className="dropdown" role="menu" aria-label="Activités récentes">

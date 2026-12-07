@@ -538,6 +538,7 @@ export function createSeedData(): AppData {
       density: 'confort',
       notifications: true,
     },
+    templates: [],
   };
 }
 

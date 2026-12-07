@@ -329,6 +329,23 @@ html :focus-visible {
   border: 2px solid var(--shell);
 }
 
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--red, #c0392b);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  border: 2px solid var(--shell);
+}
+
 .profile-chip {
   display: flex;
   align-items: center;

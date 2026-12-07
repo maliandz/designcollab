@@ -22,6 +22,23 @@ export interface Account {
   password: string;
 }
 
+export interface ProjectTemplateTask {
+  title: string;
+  description: string;
+  priority: Priority;
+  dueOffsetDays: number;
+}
+
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  team: string[];
+  tasks: ProjectTemplateTask[];
+  createdAt: string;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -89,6 +106,7 @@ export interface AppData {
   comments: Comment[];
   activity: Activity[];
   preferences: Preferences;
+  templates: ProjectTemplate[];
 }
 
 export type View =

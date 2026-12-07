@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Bookmark,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -46,7 +47,7 @@ export function ProjectDetail({
   onCreate: (kind: CreateKind, projectId?: string) => void;
   onOpenTask: (id: string) => void;
 }) {
-  const { data, updateTaskStatus, deleteProject } = useApp();
+  const { data, updateTaskStatus, deleteProject, saveProjectAsTemplate } = useApp();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const project = data.projects.find((item) => item.id === projectId);
@@ -123,6 +124,17 @@ export function ProjectDetail({
           >
             <Plus size={16} />
             Nouvelle tâche
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              const id = saveProjectAsTemplate(project.id);
+              if (id) window.alert('Modèle enregistré.');
+            }}
+          >
+            <Bookmark size={16} />
+            Enregistrer comme modèle
           </button>
           <button
             type="button"

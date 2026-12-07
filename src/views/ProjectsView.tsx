@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import {
   ArrowUpRight,
+  Bookmark,
   CalendarDays,
   FolderKanban,
+  Play,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   formatDateShort,
@@ -30,7 +33,7 @@ export function ProjectsView({
   navigate: (view: View) => void;
   onCreate: () => void;
 }) {
-  const { data } = useApp();
+  const { data, createProjectFromTemplate, deleteTemplate } = useApp();
   const [filter, setFilter] = useState<Filter>('tous');
 
   const filters: Array<{ key: Filter; label: string }> = [
@@ -135,6 +138,73 @@ export function ProjectsView({
             );
           })}
         </div>
+      )}
+
+      {data.templates.length > 0 && (
+        <section style={{ marginTop: 24 }}>
+          <div className="section-head">
+            <div>
+              <div className="section-title">Modèles de projet</div>
+              <div className="section-sub">
+                Réutilisez la structure et les tâches d’un projet existant.
+              </div>
+            </div>
+          </div>
+          <div className="grid-cards">
+            {data.templates.map((template) => (
+              <div className="project-card" key={template.id}>
+                <div className="project-head">
+                  <span
+                    className="project-icon"
+                    style={{ background: `${template.color}18`, color: template.color }}
+                  >
+                    <Bookmark size={18} />
+                  </span>
+                  <div className="project-head-right">
+                    <span className="circle-arrow">
+                      <Trash2
+                        size={15}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                          if (window.confirm(`Supprimer le modèle « ${template.name} » ?`))
+                            deleteTemplate(template.id);
+                        }}
+                      />
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="project-name">{template.name}</div>
+                </div>
+                <p className="project-desc">{template.description}</p>
+                <div className="project-foot">
+                  <span className="project-deadline">
+                    {template.tasks.length} tâche{template.tasks.length > 1 ? 's' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      const name = window.prompt(
+                        'Nom du nouveau projet',
+                        `${template.name} — copie`,
+                      );
+                      if (name === null) return;
+                      const id = createProjectFromTemplate(
+                        template.id,
+                        name.trim() || template.name,
+                      );
+                      if (id) navigate({ name: 'project', id });
+                    }}
+                  >
+                    <Play size={14} />
+                    Utiliser
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </>
   );
