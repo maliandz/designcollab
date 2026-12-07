@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
+import { AiImportModal } from './components/AiImportModal';
 import { FileModal, ProjectModal, TaskModal } from './components/CreateModals';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -33,6 +35,7 @@ export default function App() {
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const [createProjectId, setCreateProjectId] = useState<string | undefined>(undefined);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -164,6 +167,26 @@ export default function App() {
           onCreated={(id) => {
             closeCreate();
             navigate({ name: 'file', id });
+          }}
+        />
+      )}
+      <button
+        type="button"
+        className="ai-fab"
+        data-label="Assistant IA"
+        aria-label="Assistant IA : créer des tâches depuis des documents"
+        aria-haspopup="dialog"
+        onClick={() => setAiOpen(true)}
+      >
+        <Sparkles size={23} strokeWidth={1.9} />
+      </button>
+
+      {aiOpen && (
+        <AiImportModal
+          onClose={() => setAiOpen(false)}
+          onCreated={() => {
+            setAiOpen(false);
+            navigate({ name: 'tasks' });
           }}
         />
       )}

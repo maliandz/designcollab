@@ -15,6 +15,11 @@
     // Fill these in to try Google sign-in locally (Google Cloud OAuth client).
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",
+    // Assistant IA (import de documents → projets et tâches). Vide = l'onglet
+    // IA affiche la marche à suivre. En production : Sites → Secrets.
+    "ZAI_API_KEY": "",
+    "ZAI_API_BASE": "https://api.z.ai/api/paas/v4",
+    "ZAI_MODEL": "glm-4-flash",
     // External R2 bucket on your own Cloudflare account. All four non-empty
     // switches uploads/downloads to presigned R2 URLs; empty keeps the FILES binding.
     "R2_ACCOUNT_ID": "",
