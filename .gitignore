@@ -7,3 +7,7 @@ dist
 *.log
 .wrangler
 dist-worker
+release
+electron/seed.json
+electron/.seed.mjs
+*.tmp

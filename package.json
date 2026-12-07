@@ -4,12 +4,17 @@
   "version": "1.0.0",
   "type": "module",
   "description": "DesignCollab — Édition Bureau, gestion de projets créatifs collaboratifs",
+  "author": "DesignCollab",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/build-worker.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/build-worker.mjs && node scripts/build-seed.mjs",
     "build:worker": "node scripts/build-worker.mjs",
     "dev:worker": "node scripts/build-worker.mjs && wrangler dev --config wrangler.local.jsonc --port 8787 --ip 127.0.0.1",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "app": "npm run build && electron .",
+    "app:dir": "npm run build && electron-builder --win --dir",
+    "app:dist": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "@freebuff/auth": "^0.1.0",
@@ -22,9 +27,46 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
     "esbuild": "^0.28.2",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "wrangler": "^4.170.0"
+  },
+  "build": {
+    "appId": "com.designcollab.bureau",
+    "productName": "DesignCollab",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "server/ai.js",
+      "package.json"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DesignCollab",
+      "artifactName": "DesignCollab-Setup-${version}.${ext}"
+    }
   }
 }
