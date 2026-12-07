@@ -18,6 +18,15 @@ import {
 } from './storage.js';
 
 const STUDIO_ID = 'studio';
+// Demo mode: without a session a visitor is treated as this shared guest rather
+// than being sent to the sign-in screen. Anyone with the URL can read and edit
+// the studio — put the session gate back before real data returns.
+const DEMO_USER = {
+  sub: 'demo-guest',
+  name: 'Invité',
+  email: 'invite@designcollab.app',
+  picture: null,
+};
 const MAX_DATA_BYTES = 2_000_000;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MEMBER_COLORS = ['#0F1E33', '#1F5EA8', '#3E6E9E', '#4B7BB5', '#5A7C3A', '#2C4A6E'];
@@ -833,7 +842,9 @@ function createHandler(instance) {
 
     if (url.pathname.startsWith('/api/')) {
       const user =
-        (await readSessionUser(request, env)) ?? (await instance.getUser(request));
+        (await readSessionUser(request, env)) ??
+        (await instance.getUser(request)) ??
+        DEMO_USER;
       if (!user) return json({ error: 'Connexion requise.' }, 401);
 
       try {
