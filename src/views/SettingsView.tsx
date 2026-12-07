@@ -258,8 +258,9 @@ export function SettingsView() {
             <div className="settings-head">
               <div className="settings-title">Membres</div>
               <p className="settings-sub">
-                Chaque personne qui se connecte doit être approuvée avant de voir
-                l’espace de travail. Révoquer un accès le remet en attente.
+                Toute personne qui se connecte entre directement dans l’espace de
+                travail. Révoquer un accès le bloque jusqu’à ce qu’un administrateur
+                le rétablisse.
               </p>
             </div>
             <div className="settings-body">
@@ -272,7 +273,7 @@ export function SettingsView() {
               {pendingAccounts.length > 0 && (
                 <div className="member-group">
                   <div className="member-group-label">
-                    En attente ({pendingAccounts.length})
+                    Accès bloqués ({pendingAccounts.length})
                   </div>
                   {pendingAccounts.map((item) => (
                     <div className="member-row" key={item.user_sub}>

@@ -136,18 +136,26 @@ async function getMembership(env, user) {
     .bind(user.sub)
     .first();
   if (existing) {
+    // The studio is open: accounts parked in the old approval queue are
+    // promoted the next time they sign in. An explicit revoke still holds.
+    const status = existing.status === 'revoked' ? 'revoked' : 'active';
     await env.DB.prepare(
-      'UPDATE membership SET email = ?, name = ?, picture = ?, last_seen_at = ? WHERE user_sub = ?',
+      'UPDATE membership SET email = ?, name = ?, picture = ?, last_seen_at = ?, status = ? WHERE user_sub = ?',
     )
-      .bind(user.email ?? existing.email ?? null, user.name ?? existing.name ?? null, user.picture ?? existing.picture ?? null, now, user.sub)
+      .bind(user.email ?? existing.email ?? null, user.name ?? existing.name ?? null, user.picture ?? existing.picture ?? null, now, status, user.sub)
       .run();
-    return { ...existing, email: user.email ?? existing.email, name: user.name ?? existing.name };
+    return {
+      ...existing,
+      email: user.email ?? existing.email,
+      name: user.name ?? existing.name,
+      status,
+    };
   }
   const total = await env.DB.prepare('SELECT COUNT(*) AS total FROM membership').first();
   const firstAccount = Number(total?.total ?? 0) === 0;
   const role = firstAccount ? 'owner' : 'member';
-  // Anyone without an invitation starts pending: no data, no writes.
-  const status = firstAccount ? 'active' : 'pending';
+  // The studio is open: any signed-in account gets straight in.
+  const status = 'active';
   await env.DB.prepare(
     'INSERT INTO membership (user_sub, email, name, picture, role, status, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   )
@@ -612,13 +620,13 @@ async function handleMemberAction(request, env, user) {
     return json({ error: 'Retirez d’abord l’administration de ce compte.' }, 400);
   }
 
-  const status = action === 'approve' ? 'active' : 'pending';
+  const status = action === 'approve' ? 'active' : 'revoked';
   await env.DB.prepare('UPDATE membership SET status = ? WHERE user_sub = ?')
     .bind(status, sub)
     .run();
 
   // A revoked account disappears from the studio roster.
-  if (status === 'pending') {
+  if (status !== 'active') {
     const row = await readWorkspace(env);
     if (row) {
       const data = JSON.parse(row.data);
@@ -648,6 +656,177 @@ async function handleExport(env, user) {
   return new Response(row?.data ?? '{}', { headers });
 }
 
+// ---------- Assistant IA : documents → projets et tâches ----------
+
+const AI_MAX_CHARS = 24000;
+const AI_DEFAULT_BASE = 'https://api.z.ai/api/paas/v4';
+const AI_DEFAULT_MODEL = 'glm-4-flash';
+
+const AI_SYSTEM_PROMPT = `Tu es l'assistant de planification d'un studio de création.
+À partir de documents (présentation, document Word, classeur Excel) et d'une consigne, tu proposes des projets et des tâches.
+Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de cette forme :
+{"projects":[{"name":"...","description":"...","client":"nom du client ou null","deadline":"AAAA-MM-JJ ou null"}],"tasks":[{"title":"...","description":"...","project":"nom du projet","assignee":"nom du membre ou null","dueDate":"AAAA-MM-JJ ou null","priority":"haute|moyenne|basse"}]}
+Règles :
+- Chaque demande d'un collaborateur ou d'un client décrite dans les documents devient un projet, avec les tâches nécessaires pour la traiter.
+- Rattaché chaque tâche à un projet existant ou à un projet que tu proposes.
+- N'assigne une tâche qu'à un membre figurant dans l'équipe fournie ; sinon mets null.
+- Les dates sont au format AAAA-MM-JJ, jamais dans le passé et jamais à plus de 180 jours.
+- Un intitulé de tâche est une action concrète, courte (moins de 90 caractères).
+- Pas de doublons, 12 projets et 40 tâches au maximum.`;
+
+function clipText(value, max) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function isoDate(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+async function handleAiPlan(request, env) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+
+  const key = String(env.ZAI_API_KEY ?? '').trim();
+  if (!key) {
+    return json(
+      { error: 'Assistant IA non configuré : ajoutez ZAI_API_KEY dans les secrets du site.' },
+      503,
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+
+  const documents = Array.isArray(body?.documents) ? body.documents.slice(0, 6) : [];
+  const instruction = clipText(body?.instruction, 1000);
+  const today = isoDate(body?.today) ?? new Date().toISOString().slice(0, 10);
+  const members = Array.isArray(body?.members) ? body.members.slice(0, 40) : [];
+  const existingProjects = Array.isArray(body?.projects) ? body.projects.slice(0, 60) : [];
+  const clientNames = Array.isArray(body?.clients) ? body.clients.slice(0, 60) : [];
+
+  let budget = AI_MAX_CHARS;
+  const blocks = [];
+  for (const document of documents) {
+    if (budget <= 0) break;
+    const text = clipText(document?.text, budget);
+    if (!text) continue;
+    budget -= text.length;
+    blocks.push(`### ${clipText(document?.name, 120) || 'Document'}\n${text}`);
+  }
+  if (blocks.length === 0) {
+    return json({ error: 'Les documents ne contiennent pas de texte exploitable.' }, 400);
+  }
+
+  const roster =
+    members
+      .map((member) => {
+        const name = clipText(member?.name, 80);
+        if (!name) return null;
+        const role = clipText(member?.role, 60);
+        return `- ${name}${role ? ` (${role})` : ''}`;
+      })
+      .filter(Boolean)
+      .join('\n') || '- (aucun membre pour le moment)';
+
+  const projectList =
+    existingProjects
+      .map((name) => clipText(name, 120))
+      .filter(Boolean)
+      .map((name) => `- ${name}`)
+      .join('\n') || '- (aucun projet existant)';
+
+  const clientList =
+    clientNames.map((name) => clipText(name, 120)).filter(Boolean).join(', ') ||
+    '(aucun client enregistré)';
+
+  const userPrompt = [
+    `Date du jour : ${today}.`,
+    `Équipe :\n${roster}`,
+    `Projets existants :\n${projectList}`,
+    `Clients enregistrés : ${clientList}`,
+    instruction ? `Consigne du studio : ${instruction}` : 'Aucune consigne supplémentaire.',
+    'Documents :',
+    blocks.join('\n\n'),
+  ].join('\n\n');
+
+  const base = String(env.ZAI_API_BASE ?? AI_DEFAULT_BASE).replace(/\/+$/, '');
+  const model = String(env.ZAI_MODEL ?? AI_DEFAULT_MODEL).trim() || AI_DEFAULT_MODEL;
+
+  let response;
+  try {
+    response = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${key}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: AI_SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (error) {
+    console.error('AI request failed', error);
+    return json({ error: 'L’assistant est injoignable pour le moment.' }, 502);
+  }
+
+  if (!response.ok) {
+    console.error('AI provider error', response.status, await response.text().catch(() => ''));
+    return json({ error: 'Le fournisseur IA a refusé la demande.' }, 502);
+  }
+
+  const payload = await response.json().catch(() => null);
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string') {
+    return json({ error: 'Réponse IA illisible.' }, 502);
+  }
+
+  const stripped = content.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  let plan;
+  try {
+    plan = JSON.parse(stripped);
+  } catch {
+    return json({ error: 'Réponse IA illisible.' }, 502);
+  }
+
+  const priorities = new Set(['haute', 'moyenne', 'basse']);
+  const projects = (Array.isArray(plan?.projects) ? plan.projects : [])
+    .slice(0, 12)
+    .map((project) => ({
+      name: clipText(project?.name, 120),
+      description: clipText(project?.description, 600),
+      client: clipText(project?.client, 120) || null,
+      deadline: isoDate(project?.deadline),
+    }))
+    .filter((project) => project.name);
+
+  const tasks = (Array.isArray(plan?.tasks) ? plan.tasks : [])
+    .slice(0, 40)
+    .map((task) => ({
+      title: clipText(task?.title, 160),
+      description: clipText(task?.description, 600),
+      project: clipText(task?.project, 120) || null,
+      assignee: clipText(task?.assignee, 120) || null,
+      dueDate: isoDate(task?.dueDate),
+      priority: priorities.has(task?.priority) ? task.priority : 'moyenne',
+    }))
+    .filter((task) => task.title);
+
+  return json({ model, projects, tasks });
+}
+
 function createHandler(instance) {
   const appHandler = instance.wrap(async (request, env) => {
     const url = new URL(request.url);
@@ -665,12 +844,15 @@ function createHandler(instance) {
           return json({ ok: true });
         }
 
-        // Pending accounts read nothing and write nothing until approved.
+        // Blocked accounts read nothing and write nothing.
         const membership = await getMembership(env, user);
         if (membership.status !== 'active') {
           return json({ error: 'Compte en attente d’approbation.' }, 403);
         }
 
+        if (url.pathname === '/api/ai/plan' && request.method === 'POST') {
+          return await handleAiPlan(request, env);
+        }
         if (url.pathname === '/api/members' && request.method === 'GET') {
           return await handleMembers(env, user);
         }
