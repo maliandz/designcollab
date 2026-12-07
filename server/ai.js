@@ -3,7 +3,7 @@
 
 const AI_MAX_CHARS = 24000;
 const AI_DEFAULT_BASE = 'https://api.z.ai/api/paas/v4';
-const AI_DEFAULT_MODEL = 'glm-4.7-flash';
+const AI_DEFAULT_MODEL = 'glm-4.5-flash';
 
 const AI_SYSTEM_PROMPT = `Tu es l'assistant de planification d'un studio de création.
 À partir de documents (présentation, document Word, classeur Excel) et d'une consigne, tu proposes des projets et des tâches.
