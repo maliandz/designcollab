@@ -40,7 +40,6 @@ const SAVE_DELAY = 600;
 const EMPTY_DATA: AppData = {
   accounts: [],
   members: [],
-  clients: [],
   projects: [],
   tasks: [],
   files: [],
@@ -380,7 +379,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         name: input.name.trim(),
         description: input.description.trim(),
         status: 'en-cours',
-        clientId: input.clientId,
         deadline: input.deadline,
         color: input.color,
         team: input.team,

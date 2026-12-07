@@ -7,7 +7,6 @@ import {
   LayoutGrid,
   ListChecks,
   Settings,
-  Users,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { View } from '../types';
@@ -23,7 +22,6 @@ const MAIN_ITEMS: NavItem[] = [
   { view: { name: 'projects' }, label: 'Projets', icon: FolderKanban },
   { view: { name: 'tasks' }, label: 'Tâches', icon: ListChecks },
   { view: { name: 'files' }, label: 'Fichiers', icon: FolderOpen },
-  { view: { name: 'clients' }, label: 'Clients', icon: Users },
   { view: { name: 'reports' }, label: 'Rapports', icon: BarChart3 },
 ];
 

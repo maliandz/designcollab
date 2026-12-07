@@ -9,8 +9,6 @@ import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 import { useApp } from './store';
 import type { CreateKind, View } from './types';
 import { AuthView } from './views/AuthView';
-import { ClientDetail } from './views/ClientDetail';
-import { ClientsView } from './views/ClientsView';
 import { Dashboard } from './views/Dashboard';
 import { FileDetail } from './views/FileDetail';
 import { FilesView } from './views/FilesView';
@@ -24,7 +22,6 @@ import { TasksView } from './views/TasksView';
 function activeSectionFor(view: View): string {
   if (view.name === 'project') return 'projects';
   if (view.name === 'file') return 'files';
-  if (view.name === 'client') return 'clients';
   return view.name;
 }
 
@@ -136,10 +133,6 @@ export default function App() {
             )}
             {view.name === 'file' && (
               <FileDetail fileId={view.id} navigate={navigate} />
-            )}
-            {view.name === 'clients' && <ClientsView navigate={navigate} />}
-            {view.name === 'client' && (
-              <ClientDetail clientId={view.id} navigate={navigate} />
             )}
             {view.name === 'reports' && <Reports />}
               {view.name === 'settings' && <SettingsView />}

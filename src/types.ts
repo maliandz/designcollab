@@ -3,7 +3,7 @@ export type TaskStatus = 'a-faire' | 'en-cours' | 'termine';
 export type Priority = 'haute' | 'moyenne' | 'basse';
 export type FileKind = 'image' | 'document' | 'presentation' | 'archive' | 'autre';
 export type TargetType = 'project' | 'task' | 'file';
-export type ActivityKind = 'project' | 'task' | 'file' | 'comment' | 'client';
+export type ActivityKind = 'project' | 'task' | 'file' | 'comment';
 export type Density = 'confort' | 'compact';
 export type CreateKind = 'project' | 'task' | 'file';
 
@@ -22,22 +22,11 @@ export interface Account {
   password: string;
 }
 
-export interface Client {
-  id: string;
-  name: string;
-  contact: string;
-  email: string;
-  phone: string;
-  city: string;
-  color: string;
-}
-
 export interface Project {
   id: string;
   name: string;
   description: string;
   status: ProjectStatus;
-  clientId: string;
   deadline: string;
   color: string;
   team: string[];
@@ -94,7 +83,6 @@ export interface Preferences {
 export interface AppData {
   accounts: Account[];
   members: Member[];
-  clients: Client[];
   projects: Project[];
   tasks: Task[];
   files: FileItem[];
@@ -110,15 +98,12 @@ export type View =
   | { name: 'tasks' }
   | { name: 'files' }
   | { name: 'file'; id: string }
-  | { name: 'clients' }
-  | { name: 'client'; id: string }
   | { name: 'reports' }
   | { name: 'settings' };
 
 export interface ProjectInput {
   name: string;
   description: string;
-  clientId: string;
   deadline: string;
   color: string;
   team: string[];

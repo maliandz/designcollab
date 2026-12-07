@@ -18,8 +18,6 @@ interface ProjectDraft {
   key: string;
   name: string;
   description: string;
-  proposedClient: string | null;
-  clientId: string;
   deadline: string | null;
   checked: boolean;
 }
@@ -93,12 +91,6 @@ export function AiImportModal({
     return { id: fallbackAssignee, hint: proposed };
   }
 
-  function matchClient(name: string | null): string {
-    if (!name) return '';
-    const needle = normalise(name);
-    return data.clients.find((client) => normalise(client.name) === needle)?.id ?? '';
-  }
-
   function addDocument(file: File) {
     setDocuments((prev) => {
       const duplicate = prev.some(
@@ -163,7 +155,6 @@ export function AiImportModal({
             role: member.role,
           })),
           projects: data.projects.map((project) => project.name),
-          clients: data.clients.map((client) => client.name),
         }),
       });
 
@@ -184,7 +175,6 @@ export function AiImportModal({
         projects?: {
           name?: string;
           description?: string;
-          client?: string | null;
           deadline?: string | null;
         }[];
         tasks?: {
@@ -201,8 +191,6 @@ export function AiImportModal({
         key: uid('aip'),
         name: String(project.name ?? '').trim() || 'Projet sans nom',
         description: String(project.description ?? '').trim(),
-        proposedClient: project.client ?? null,
-        clientId: matchClient(project.client ?? null),
         deadline: project.deadline ?? null,
         checked: true,
       }));
@@ -270,7 +258,6 @@ export function AiImportModal({
       const id = createProject({
         name: project.name,
         description: project.description,
-        clientId: project.clientId,
         deadline: project.deadline ?? dateInputValue(30),
         color: PROJECT_COLORS[index % PROJECT_COLORS.length],
         team: [...assignees],
@@ -426,8 +413,7 @@ export function AiImportModal({
                   Projets proposés ({projects.length})
                 </span>
                 <span className="ai-group-hint">
-                  Choisissez le client de chaque projet ; décocher un projet retire aussi
-                  ses tâches.
+                  Décocher un projet retire aussi les tâches qui lui sont rattachées.
                 </span>
               </div>
               {projects.length === 0 && (
@@ -446,35 +432,6 @@ export function AiImportModal({
                     <span className="ai-row-meta">
                       {[project.deadline, project.description].filter(Boolean).join(' · ')}
                     </span>
-                    <div className="ai-row-client">
-                      <select
-                        className="select select-sm"
-                        aria-label={`Client de ${project.name}`}
-                        value={project.clientId}
-                        onChange={(event) =>
-                          setProjects((prev) =>
-                            (prev ?? []).map((item) =>
-                              item.key === project.key
-                                ? { ...item, clientId: event.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                      >
-                        <option value="">Sans client</option>
-                        {data.clients.map((client) => (
-                          <option key={client.id} value={client.id}>
-                            {client.name}
-                          </option>
-                        ))}
-                      </select>
-                      {project.proposedClient && !project.clientId && (
-                        <span className="ai-hint">
-                          Client proposé « {project.proposedClient} » introuvable — créez-le
-                          dans Clients.
-                        </span>
-                      )}
-                    </div>
                   </div>
                 </div>
               ))}

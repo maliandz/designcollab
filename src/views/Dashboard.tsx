@@ -8,7 +8,6 @@ import {
   FolderOpen,
   ListChecks,
   Plus,
-  Users,
 } from 'lucide-react';
 import {
   activitySeries,
@@ -319,7 +318,6 @@ export function Dashboard({
     const done = tasks.filter((task) => task.status === 'termine').length;
     return {
       project,
-      client: data.clients.find((item) => item.id === project.clientId),
       progress: tasks.length === 0 ? 0 : Math.round((done / tasks.length) * 100),
     };
   });
@@ -411,14 +409,6 @@ export function Dashboard({
           note={formatBytes(totalStorage(data))}
           onClick={() => navigate({ name: 'files' })}
         />
-        <MetricCard
-          icon={<Users size={18} />}
-          tone="violet"
-          value={data.clients.length}
-          label="Clients"
-          note="Répertoire partagé"
-          onClick={() => navigate({ name: 'clients' })}
-        />
       </div>
 
       <div className="dashboard-layout">
@@ -457,7 +447,7 @@ export function Dashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {projectRows.map(({ project, client, progress }) => (
+                    {projectRows.map(({ project, progress }) => (
                       <tr key={project.id}>
                         <td>
                           <button
@@ -469,9 +459,6 @@ export function Dashboard({
                           >
                             {project.name}
                           </button>
-                          <span className="table-sub">
-                            {client?.name ?? 'Client non renseigné'}
-                          </span>
                         </td>
                         <td>
                           <Pill tone={PROJECT_STATUS_TONE[project.status]} dot>

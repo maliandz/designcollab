@@ -20,7 +20,6 @@ export function ProjectModal({
 }) {
   const { data, me, createProject } = useApp();
   const [name, setName] = useState('');
-  const [clientId, setClientId] = useState(data.clients[0]?.id ?? '');
   const [description, setDescription] = useState('');
   const [deadline, setDeadline] = useState(dateInputValue(21));
   const [color, setColor] = useState(PROJECT_COLORS[0]);
@@ -39,10 +38,6 @@ export function ProjectModal({
       setError('Donnez un nom d’au moins 2 caractères au projet.');
       return;
     }
-    if (!clientId) {
-      setError('Sélectionnez le client associé au projet.');
-      return;
-    }
     if (!deadline) {
       setError('Indiquez une date d’échéance.');
       return;
@@ -50,7 +45,6 @@ export function ProjectModal({
     const id = createProject({
       name,
       description,
-      clientId,
       deadline,
       color,
       team,
@@ -89,25 +83,6 @@ export function ProjectModal({
               onChange={(event) => setName(event.target.value)}
               autoFocus
             />
-          </div>
-
-          <div className="field">
-            <label className="field-label" htmlFor="project-client">
-              Client
-            </label>
-            <select
-              id="project-client"
-              className="select"
-              value={clientId}
-              onChange={(event) => setClientId(event.target.value)}
-            >
-              {data.clients.length === 0 && <option value="">Aucun client</option>}
-              {data.clients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.name}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="field">

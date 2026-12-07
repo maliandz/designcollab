@@ -417,8 +417,8 @@ export function SettingsView() {
           <div className="settings-head">
             <div className="settings-title">À propos</div>
             <p className="settings-sub">
-              DesignCollab réunit projets, tâches, fichiers et clients dans une seule
-              fenêtre de travail.
+              DesignCollab réunit projets, tâches et fichiers dans une seule fenêtre de
+              travail.
             </p>
           </div>
           <div className="settings-body">

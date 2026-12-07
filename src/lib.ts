@@ -88,10 +88,10 @@ const LEGACY_COLORS: Record<string, string> = {
   '#3A3532': '#0F1E33',
 };
 
-/** Rewrites legacy warm member, client and project colours in place. */
+/** Rewrites legacy warm member and project colours in place. */
 export function retintLegacyColors(data: AppData): number {
   let changed = 0;
-  for (const items of [data.members, data.clients, data.projects]) {
+  for (const items of [data.members, data.projects]) {
     for (const item of items) {
       const next = LEGACY_COLORS[String(item.color).toUpperCase()];
       if (next && next !== item.color) {

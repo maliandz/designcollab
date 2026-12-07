@@ -16,7 +16,6 @@ export const ACTIVITY_KINDS: ActivityKind[] = [
   'task',
   'file',
   'comment',
-  'client',
 ];
 
 export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
@@ -24,7 +23,6 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   task: 'Tâches',
   file: 'Fichiers',
   comment: 'Commentaires',
-  client: 'Clients',
 };
 
 export type ActivityCounts = Record<ActivityKind, number>;
@@ -54,7 +52,7 @@ const monthFormatter = new Intl.DateTimeFormat('fr-FR', {
 const monthShortFormatter = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
 
 function emptyActivityCounts(): ActivityCounts {
-  return { project: 0, task: 0, file: 0, comment: 0, client: 0 };
+  return { project: 0, task: 0, file: 0, comment: 0 };
 }
 
 export function activityTotal(counts: ActivityCounts): number {

@@ -40,8 +40,8 @@ export function AuthView() {
               Toute votre activité créative, dans une seule fenêtre.
             </h1>
             <p className="auth-art-text">
-              Projets, tâches, fichiers et clients réunis dans un espace de travail
-              partagé par votre équipe.
+              Projets, tâches et fichiers réunis dans un espace de travail partagé par
+              votre équipe.
             </p>
             <div className="auth-points">
               <div className="auth-point">

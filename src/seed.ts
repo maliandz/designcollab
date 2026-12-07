@@ -1,7 +1,6 @@
 import type {
   ActivityKind,
   AppData,
-  Client,
   Comment,
   FileItem,
   Member,
@@ -66,45 +65,6 @@ const members: Member[] = [
   },
 ];
 
-const clients: Client[] = [
-  {
-    id: 'c1',
-    name: 'Maison Lumière',
-    contact: 'Claire Dumont',
-    email: 'claire@maisonlumiere.fr',
-    phone: '+33 1 42 68 53 00',
-    city: 'Paris',
-    color: '#4B7BB5',
-  },
-  {
-    id: 'c2',
-    name: 'Atelier Verne',
-    contact: 'Julien Verne',
-    email: 'contact@atelierverne.fr',
-    phone: '+33 4 78 12 40 20',
-    city: 'Lyon',
-    color: '#5A7C3A',
-  },
-  {
-    id: 'c3',
-    name: 'Nordis',
-    contact: 'Emma Roussel',
-    email: 'emma@nordis.io',
-    phone: '+33 1 84 20 11 09',
-    city: 'Paris',
-    color: '#3E6E9E',
-  },
-  {
-    id: 'c4',
-    name: 'Café Boréal',
-    contact: 'Marc Tremblay',
-    email: 'marc@cafeboreal.ca',
-    phone: '+1 514 555 0142',
-    city: 'Montréal',
-    color: '#2C4A6E',
-  },
-];
-
 const projects: Project[] = [
   {
     id: 'p1',
@@ -112,7 +72,6 @@ const projects: Project[] = [
     description:
       "Nouvelle identité visuelle pour la maison de cosmétiques : logotype, palette, typographie et déclinaisons print. Le projet couvre la refonte complète du système de marque et le guide d'utilisation.",
     status: 'en-cours',
-    clientId: 'c1',
     deadline: inDays(16),
     color: '#0F1E33',
     team: ['m1', 'm2', 'm5'],
@@ -124,7 +83,6 @@ const projects: Project[] = [
     description:
       "Conception et direction artistique du nouveau site de l'atelier d'architecture. Une expérience éditoriale sobre, centrée sur les réalisations et la matière.",
     status: 'en-cours',
-    clientId: 'c2',
     deadline: inDays(28),
     color: '#5A7C3A',
     team: ['m1', 'm2', 'm3'],
@@ -136,7 +94,6 @@ const projects: Project[] = [
     description:
       "Campagne de lancement du premier trimestre pour la plateforme Nordis. Trois territoires visuels, un film court et des déclinaisons sociales.",
     status: 'en-attente',
-    clientId: 'c3',
     deadline: inDays(40),
     color: '#3E6E9E',
     team: ['m3', 'm4', 'm5'],
@@ -148,7 +105,6 @@ const projects: Project[] = [
     description:
       "Packaging pour la gamme de cafés de spécialité : trois origines, une gamme d'étiquettes et les bons à tirer pour l'imprimeur.",
     status: 'termine',
-    clientId: 'c4',
     deadline: inDays(-6),
     color: '#1F5EA8',
     team: ['m2', 'm4'],
@@ -160,7 +116,6 @@ const projects: Project[] = [
     description:
       "Guide de ton et charte éditoriale pour les équipes de Maison Lumière : principes, exemples, formats réseaux sociaux et règles de nommage.",
     status: 'en-cours',
-    clientId: 'c1',
     deadline: inDays(9),
     color: '#55701F',
     team: ['m5', 'm1'],
@@ -172,7 +127,6 @@ const projects: Project[] = [
     description:
       "Reel de présentation de l'atelier : montage, habillage graphique et bande son. Livraison d'une version longue et d'un format vertical.",
     status: 'en-attente',
-    clientId: 'c2',
     deadline: inDays(33),
     color: '#2C4A6E',
     team: ['m4', 'm3'],
@@ -531,7 +485,7 @@ const activitySeed: Array<[number, string, ActivityKind, string]> = [
   [5.5, 'm1', 'task', 'a démarré la tâche « Déclinaison du logotype »'],
   [26, 'm4', 'file', 'a importé « reel-verne-preview.mp4 » dans Motion reel'],
   [28, 'm2', 'task', 'a mis à jour la tâche « Maquettes pages intérieures »'],
-  [31, 'm3', 'client', 'a ajouté le client Café Boréal au répertoire'],
+  [31, 'm3', 'project', 'a clôturé le projet Café Boréal'],
   [34, 'm1', 'project', 'a créé le projet « Charte éditoriale — Maison Lumière »'],
   [49, 'm5', 'comment', 'a commenté la charte éditoriale'],
   [52, 'm2', 'file', 'a importé « maquette-accueil-verne.fig »'],
@@ -575,7 +529,6 @@ export function createSeedData(): AppData {
       },
     ],
     members,
-    clients,
     projects,
     tasks,
     files,

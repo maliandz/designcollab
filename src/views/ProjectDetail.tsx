@@ -1,5 +1,4 @@
 import {
-  Building2,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -70,7 +69,6 @@ export function ProjectDetail({
     );
   }
 
-  const client = data.clients.find((item) => item.id === project.clientId);
   const team = project.team
     .map((id) => data.members.find((member) => member.id === id))
     .filter((member): member is NonNullable<typeof member> => Boolean(member));
@@ -98,12 +96,6 @@ export function ProjectDetail({
             <Pill tone={PROJECT_STATUS_TONE[project.status]} dot>
               {PROJECT_STATUS_LABEL[project.status]}
             </Pill>
-            {client && (
-              <span className="tag">
-                <Building2 size={11} />
-                {client.name}
-              </span>
-            )}
           </div>
           <h1 className="detail-title">{project.name}</h1>
           <div className="detail-sub">
@@ -210,13 +202,6 @@ export function ProjectDetail({
             </div>
             <div className="card-body" style={{ paddingTop: 10 }}>
               <div className="meta-list">
-                <div className="meta-row">
-                  <span className="meta-label">
-                    <Building2 size={14} />
-                    Client
-                  </span>
-                  <span className="meta-value">{client?.name ?? '—'}</span>
-                </div>
                 <div className="meta-row">
                   <span className="meta-label">
                     <CalendarDays size={14} />

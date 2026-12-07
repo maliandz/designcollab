@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   ArrowUpRight,
-  Building2,
   CalendarDays,
   FolderKanban,
   Plus,
@@ -91,7 +90,6 @@ export function ProjectsView({
       ) : (
         <div className="grid-cards">
           {projects.map((project) => {
-            const client = data.clients.find((item) => item.id === project.clientId);
             const team = project.team
               .map((id) => data.members.find((member) => member.id === id))
               .filter((member): member is NonNullable<typeof member> => Boolean(member));
@@ -120,10 +118,6 @@ export function ProjectsView({
                 </div>
                 <div>
                   <div className="project-name">{project.name}</div>
-                  <div className="project-client">
-                    <Building2 size={12} />
-                    {client?.name ?? 'Client non renseigné'}
-                  </div>
                 </div>
                 <p className="project-desc">{project.description}</p>
                 <div className="progress-line">

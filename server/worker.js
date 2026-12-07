@@ -102,7 +102,6 @@ function isWorkspaceData(value) {
     !!value &&
     typeof value === 'object' &&
     Array.isArray(value.members) &&
-    Array.isArray(value.clients) &&
     Array.isArray(value.projects) &&
     Array.isArray(value.tasks) &&
     Array.isArray(value.files) &&
@@ -112,10 +111,19 @@ function isWorkspaceData(value) {
   );
 }
 
-// Passwords from the old local demo mode never belong in shared storage.
+// Passwords from the old local demo mode never belong in shared storage, and the
+// retired client directory is dropped as workspaces are read and written.
 function sanitize(data) {
   const clone = { ...data };
   delete clone.accounts;
+  delete clone.clients;
+  if (Array.isArray(clone.projects)) {
+    clone.projects = clone.projects.map((project) => {
+      if (!project || typeof project !== 'object') return project;
+      const { clientId, ...rest } = project;
+      return rest;
+    });
+  }
   return clone;
 }
 
@@ -235,7 +243,7 @@ async function handleBootstrap(request, env, user) {
 
   if (!row) {
     const member = syncMember(
-      { members: [], clients: [], projects: [], tasks: [], files: [], comments: [], activity: [], preferences: { density: 'confort', notifications: true } },
+      { members: [], projects: [], tasks: [], files: [], comments: [], activity: [], preferences: { density: 'confort', notifications: true } },
       user,
       membership.role,
     );
@@ -674,7 +682,7 @@ const AI_DEFAULT_MODEL = 'glm-4-flash';
 const AI_SYSTEM_PROMPT = `Tu es l'assistant de planification d'un studio de création.
 À partir de documents (présentation, document Word, classeur Excel) et d'une consigne, tu proposes des projets et des tâches.
 Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de cette forme :
-{"projects":[{"name":"...","description":"...","client":"nom du client ou null","deadline":"AAAA-MM-JJ ou null"}],"tasks":[{"title":"...","description":"...","project":"nom du projet","assignee":"nom du membre ou null","dueDate":"AAAA-MM-JJ ou null","priority":"haute|moyenne|basse"}]}
+{"projects":[{"name":"...","description":"...","deadline":"AAAA-MM-JJ ou null"}],"tasks":[{"title":"...","description":"...","project":"nom du projet","assignee":"nom du membre ou null","dueDate":"AAAA-MM-JJ ou null","priority":"haute|moyenne|basse"}]}
 Règles :
 - Chaque demande d'un collaborateur ou d'un client décrite dans les documents devient un projet, avec les tâches nécessaires pour la traiter.
 - Rattaché chaque tâche à un projet existant ou à un projet que tu proposes.
@@ -717,7 +725,6 @@ async function handleAiPlan(request, env) {
   const today = isoDate(body?.today) ?? new Date().toISOString().slice(0, 10);
   const members = Array.isArray(body?.members) ? body.members.slice(0, 40) : [];
   const existingProjects = Array.isArray(body?.projects) ? body.projects.slice(0, 60) : [];
-  const clientNames = Array.isArray(body?.clients) ? body.clients.slice(0, 60) : [];
 
   let budget = AI_MAX_CHARS;
   const blocks = [];
@@ -750,15 +757,10 @@ async function handleAiPlan(request, env) {
       .map((name) => `- ${name}`)
       .join('\n') || '- (aucun projet existant)';
 
-  const clientList =
-    clientNames.map((name) => clipText(name, 120)).filter(Boolean).join(', ') ||
-    '(aucun client enregistré)';
-
   const userPrompt = [
     `Date du jour : ${today}.`,
     `Équipe :\n${roster}`,
     `Projets existants :\n${projectList}`,
-    `Clients enregistrés : ${clientList}`,
     instruction ? `Consigne du studio : ${instruction}` : 'Aucune consigne supplémentaire.',
     'Documents :',
     blocks.join('\n\n'),
@@ -816,7 +818,6 @@ async function handleAiPlan(request, env) {
     .map((project) => ({
       name: clipText(project?.name, 120),
       description: clipText(project?.description, 600),
-      client: clipText(project?.client, 120) || null,
       deadline: isoDate(project?.deadline),
     }))
     .filter((project) => project.name);
