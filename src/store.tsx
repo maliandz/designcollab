@@ -23,6 +23,7 @@ import type {
   Comment,
   FileInput,
   Member,
+  Permission,
   Preferences,
   Project,
   ProjectInput,
@@ -73,6 +74,7 @@ interface AppContextValue {
   user: WorkspaceUser | null;
   role: string;
   roleLabel: string;
+  permission: Permission;
   status: SessionStatus;
   saveState: SaveState;
   signIn: () => void;
@@ -219,6 +221,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessionMember, setSessionMember] = useState<Member | null>(null);
   const [role, setRole] = useState('member');
   const [roleLabel, setRoleLabel] = useState("Membre de l'équipe");
+  const [permission, setPermission] = useState<Permission>('admin');
   const [accounts, setAccounts] = useState<StudioAccount[]>([]);
 
   const dataRef = useRef<AppData>(EMPTY_DATA);
@@ -296,6 +299,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSessionMember(null);
         setRole(body.membership?.role ?? 'member');
         setRoleLabel("En attente d'approbation");
+        setPermission('lecteur');
         setStatus('pending');
         return;
       }
@@ -303,6 +307,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionMember(body.member ?? null);
       setRole(body.membership?.role ?? 'member');
       setRoleLabel(body.membership?.label ?? "Membre de l'équipe");
+      setPermission((body.member as Member | null)?.permission ?? 'admin');
 
       if (!body.data) {
         const seeded = seedForServer();
@@ -342,9 +347,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('focus', refreshIfIdle);
     document.addEventListener('visibilitychange', refreshIfIdle);
+
+    // Lightweight live sync: periodically pull changes made by other members
+    // without flashing the skeleton, so collaboration feels live.
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (timerRef.current || savingRef.current) return;
+      void reload();
+    }, 15000);
+
     return () => {
       window.removeEventListener('focus', refreshIfIdle);
       document.removeEventListener('visibilitychange', refreshIfIdle);
+      window.clearInterval(interval);
     };
   }, []);
 
@@ -405,6 +420,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function createProject(input: ProjectInput): string {
+      if (permission === 'lecteur') return '';
       const project: Project = {
         id: uid('prj'),
         name: input.name.trim(),
@@ -427,6 +443,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function saveProjectAsTemplate(projectId: string): string | null {
+      if (permission === 'lecteur') return null;
       const project = dataRef.current.projects.find((item) => item.id === projectId);
       if (!project) return null;
       const tasks = dataRef.current.tasks.filter((item) => item.projectId === projectId);
@@ -463,6 +480,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       templateId: string,
       name?: string,
     ): string | null {
+      if (permission === 'lecteur') return null;
       const template = dataRef.current.templates.find((item) => item.id === templateId);
       if (!template) return null;
       const projectName = (name?.trim() || template.name).trim();
@@ -525,6 +543,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function createTask(input: TaskInput): string {
+      if (permission === 'lecteur') return '';
       const task: Task = {
         id: uid('tsk'),
         title: input.title.trim(),
@@ -548,6 +567,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function createFile(input: FileInput): string {
+      if (permission === 'lecteur') return '';
       const id = uid('fil');
       mutate((prev) => ({
         ...prev,
@@ -598,6 +618,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function deleteTask(id: string): ActionResult {
+      if (permission !== 'admin') return { ok: false, error: 'Permission insuffisante.' };
       const task = dataRef.current.tasks.find((item) => item.id === id);
       if (!task) return { ok: false, error: 'Tâche introuvable.' };
       mutate((prev) => ({
@@ -617,6 +638,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // A project takes its tasks, its files and their comments with it. Uploaded
     // files are erased on the server first, so no orphan copies stay behind.
     async function deleteProject(id: string): Promise<ActionResult> {
+      if (permission !== 'admin') return { ok: false, error: 'Permission insuffisante.' };
       const project = dataRef.current.projects.find((item) => item.id === id);
       if (!project) return { ok: false, error: 'Projet introuvable.' };
 
@@ -661,6 +683,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     async function deleteFile(id: string): Promise<ActionResult> {
+      if (permission !== 'admin') return { ok: false, error: 'Permission insuffisante.' };
       const record = dataRef.current.files.find((item) => item.id === id);
       if (!record) return { ok: false, error: 'Fichier introuvable.' };
 
@@ -688,6 +711,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function updateTaskStatus(id: string, status: TaskStatus) {
+      if (permission === 'lecteur') return;
       mutate((prev) => {
         const task = prev.tasks.find((item) => item.id === id);
         if (!task || task.status === status) return prev;
@@ -709,6 +733,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function addComment(type: TargetType, targetId: string, body: string) {
+      if (permission === 'lecteur') return;
       const clean = body.trim();
       if (!clean) return;
       const comment: Comment = {
@@ -763,6 +788,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     function updatePreferences(patch: Partial<Preferences>) {
+      if (permission === 'lecteur') return;
       mutate((prev) => ({
         ...prev,
         preferences: { ...prev.preferences, ...patch },
@@ -802,6 +828,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       user,
       role,
       roleLabel,
+      permission,
       status,
       saveState,
       signIn,
@@ -827,7 +854,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteProject,
       deleteTask,
     };
-  }, [data, me, user, role, roleLabel, status, saveState, accounts]);
+  }, [data, me, user, role, roleLabel, permission, status, saveState, accounts]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

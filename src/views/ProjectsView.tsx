@@ -33,7 +33,7 @@ export function ProjectsView({
   navigate: (view: View) => void;
   onCreate: () => void;
 }) {
-  const { data, createProjectFromTemplate, deleteTemplate } = useApp();
+  const { data, permission, createProjectFromTemplate, deleteTemplate } = useApp();
   const [filter, setFilter] = useState<Filter>('tous');
 
   const filters: Array<{ key: Filter; label: string }> = [
@@ -61,10 +61,12 @@ export function ProjectsView({
             Suivez l’avancement, les échéances et les équipes de chaque projet.
           </div>
         </div>
-        <button type="button" className="btn btn-primary" onClick={onCreate}>
-          <Plus size={16} />
-          Nouveau projet
-        </button>
+        {permission !== 'lecteur' && (
+          <button type="button" className="btn btn-primary" onClick={onCreate}>
+            <Plus size={16} />
+            Nouveau projet
+          </button>
+        )}
       </div>
 
       <div className="filters" role="group" aria-label="Filtrer par statut">

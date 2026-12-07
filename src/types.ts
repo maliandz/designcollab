@@ -5,12 +5,14 @@ export type FileKind = 'image' | 'document' | 'presentation' | 'archive' | 'autr
 export type TargetType = 'project' | 'task' | 'file';
 export type ActivityKind = 'project' | 'task' | 'file' | 'comment';
 export type Density = 'confort' | 'compact';
+export type Permission = 'admin' | 'editeur' | 'lecteur';
 export type CreateKind = 'project' | 'task' | 'file';
 
 export interface Member {
   id: string;
   name: string;
   role: string;
+  permission: Permission;
   email: string;
   color: string;
 }

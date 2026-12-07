@@ -58,6 +58,7 @@ export function SettingsView() {
     id: me?.id ?? 'preview',
     name: name || 'Votre nom',
     role: role || 'Votre rôle',
+    permission: me?.permission ?? 'editeur',
     email: email || 'votre@email.fr',
     color,
   };
