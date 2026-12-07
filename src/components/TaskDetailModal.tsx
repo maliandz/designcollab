@@ -117,7 +117,7 @@ export function TaskDetailModal({
         </div>
 
         {task.description && (
-          <p style={{ fontSize: 12.5, lineHeight: 1.65, color: '#4b4a48' }}>
+          <p style={{ fontSize: 12.5, lineHeight: 1.65, color: '#33465e' }}>
             {task.description}
           </p>
         )}

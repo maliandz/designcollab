@@ -48,24 +48,52 @@ export const FILE_KIND_LABEL: Record<FileKind, string> = {
 };
 
 export const AVATAR_COLORS = [
-  '#191716',
-  '#6F7A56',
-  '#B08968',
-  '#7A6B8A',
-  '#A6625A',
-  '#4F6D7A',
-  '#8A7B6A',
-  '#3A3532',
+  '#0F1E33',
+  '#1F5EA8',
+  '#3E6E9E',
+  '#4B7BB5',
+  '#5A7C3A',
+  '#55701F',
+  '#6B7A90',
+  '#2C4A6E',
 ];
 
 export const PROJECT_COLORS = [
-  '#191716',
-  '#6F7A56',
-  '#7A6B8A',
-  '#B08968',
-  '#A6625A',
-  '#4F6D7A',
+  '#0F1E33',
+  '#1F5EA8',
+  '#3E6E9E',
+  '#5A7C3A',
+  '#55701F',
+  '#2C4A6E',
 ];
+
+// Avatar colours stored by the earlier warm palette. Workspaces saved before
+// the blue restyle still carry them, so they are remapped whenever data loads.
+const LEGACY_COLORS: Record<string, string> = {
+  '#191716': '#0F1E33',
+  '#6F7A56': '#5A7C3A',
+  '#B08968': '#1F5EA8',
+  '#7A6B8A': '#3E6E9E',
+  '#A6625A': '#2C4A6E',
+  '#8C6A4F': '#4B7BB5',
+  '#4F6D7A': '#55701F',
+  '#6B4B5D': '#4B7BB5',
+};
+
+/** Rewrites legacy warm member, client and project colours in place. */
+export function retintLegacyColors(data: AppData): number {
+  let changed = 0;
+  for (const items of [data.members, data.clients, data.projects]) {
+    for (const item of items) {
+      const next = LEGACY_COLORS[String(item.color).toUpperCase()];
+      if (next && next !== item.color) {
+        item.color = next;
+        changed += 1;
+      }
+    }
+  }
+  return changed;
+}
 
 export const PROJECT_STATUS_ORDER: ProjectStatus[] = [
   'en-cours',

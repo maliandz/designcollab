@@ -20,7 +20,7 @@ import {
 const STUDIO_ID = 'studio';
 const MAX_DATA_BYTES = 2_000_000;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const MEMBER_COLORS = ['#191716', '#4B5D3A', '#7A4B2A', '#3F4C6B', '#6B4B5D', '#2F5D62'];
+const MEMBER_COLORS = ['#0F1E33', '#1F5EA8', '#3E6E9E', '#4B7BB5', '#5A7C3A', '#2C4A6E'];
 const MEMBER_ROLE_LABEL = { owner: 'Administrateur', member: "Membre de l'équipe" };
 
 let auth;

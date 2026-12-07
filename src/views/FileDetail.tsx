@@ -219,7 +219,7 @@ export function FileDetail({
               <div className="card-title">Description</div>
             </div>
             <div className="card-body" style={{ paddingTop: 8 }}>
-              <p style={{ fontSize: 12.5, lineHeight: 1.65, color: '#4b4a48' }}>
+              <p style={{ fontSize: 12.5, lineHeight: 1.65, color: '#33465e' }}>
                 {file.description || 'Aucune description pour ce fichier.'}
               </p>
             </div>

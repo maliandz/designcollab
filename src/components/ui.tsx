@@ -23,7 +23,7 @@ export function Avatar({
     return (
       <span
         className="avatar"
-        style={{ width: size, height: size, background: '#9aa2ac' }}
+        style={{ width: size, height: size, background: '#93a2b5' }}
         aria-hidden="true"
       >
         ?

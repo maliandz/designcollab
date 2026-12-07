@@ -7,7 +7,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { fileKindFromName, TASK_STATUS_LABEL, uid } from './lib';
+import {
+  fileKindFromName,
+  retintLegacyColors,
+  TASK_STATUS_LABEL,
+  uid,
+} from './lib';
 import { createSeedData } from './seed';
 import type {
   ActionResult,
@@ -299,8 +304,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await persist(seeded);
         return;
       }
-      applyData({ ...(body.data as AppData), accounts: [] });
+      const loaded = { ...(body.data as AppData), accounts: [] };
+      applyData(loaded);
       setStatus('ready');
+      // A workspace saved before the blue restyle keeps its warm avatar colours.
+      if (retintLegacyColors(loaded) > 0) await persist(loaded);
     } catch {
       setStatus('error');
     }

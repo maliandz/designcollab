@@ -29,9 +29,9 @@ import type { CreateKind, Project, ProjectStatus, Task, View } from '../types';
 import { Avatar, EmptyState, Pill, Progress } from '../components/ui';
 
 const STATUS_COLORS: Record<ProjectStatus, string> = {
-  'en-cours': '#191716',
-  'en-attente': '#C9F24B',
-  termine: '#D8CEC8',
+  'en-cours': '#1F5EA8',
+  'en-attente': '#94B521',
+  termine: '#C9DAEE',
 };
 
 function MetricCard({
@@ -540,8 +540,8 @@ export function Dashboard({
               >
                 <defs>
                   <linearGradient id="dcChartFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#C9F24B" stopOpacity="0.6" />
-                    <stop offset="100%" stopColor="#C9F24B" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#1F5EA8" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#1F5EA8" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 {[0.25, 0.5, 0.75].map((ratio) => (
@@ -551,7 +551,7 @@ export function Dashboard({
                     x2={right}
                     y1={top + (bottom - top) * ratio}
                     y2={top + (bottom - top) * ratio}
-                    stroke="#F1EAE6"
+                    stroke="#E2EAF4"
                     strokeWidth="1"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -560,7 +560,7 @@ export function Dashboard({
                 <path
                   d={line}
                   fill="none"
-                  stroke="#191716"
+                  stroke="#1F5EA8"
                   strokeWidth="2.2"
                   strokeLinejoin="round"
                   strokeLinecap="round"
@@ -634,7 +634,7 @@ export function Dashboard({
                       cy="66"
                       r={donutRadius}
                       fill="none"
-                      stroke="#F3EDE9"
+                      stroke="#E2EAF4"
                       strokeWidth="14"
                     />
                     {donutSegments
