@@ -31,7 +31,8 @@ const members: Member[] = [
   {
     id: 'm1',
     name: 'Camille Laurent',
-    role: 'Directrice artistique',
+    role: 'Directeur',
+    roleId: 'directeur',
     permission: 'admin',
     email: 'camille@designcollab.app',
     color: '#0F1E33',
@@ -39,7 +40,8 @@ const members: Member[] = [
   {
     id: 'm2',
     name: 'Yanis Bertrand',
-    role: 'Designer UI',
+    role: 'Graphiste',
+    roleId: 'graphiste',
     permission: 'editeur',
     email: 'yanis@designcollab.app',
     color: '#5A7C3A',
@@ -47,7 +49,8 @@ const members: Member[] = [
   {
     id: 'm3',
     name: 'Sofia Mendes',
-    role: 'Cheffe de projet',
+    role: 'Chef de projet',
+    roleId: 'chef_projet',
     permission: 'editeur',
     email: 'sofia@designcollab.app',
     color: '#1F5EA8',
@@ -55,7 +58,8 @@ const members: Member[] = [
   {
     id: 'm4',
     name: 'Tomas Ferreira',
-    role: 'Motion designer',
+    role: 'Vidéaste',
+    roleId: 'videaste',
     permission: 'editeur',
     email: 'tomas@designcollab.app',
     color: '#3E6E9E',
@@ -63,7 +67,8 @@ const members: Member[] = [
   {
     id: 'm5',
     name: 'Lina Okafor',
-    role: 'Rédactrice',
+    role: 'Chargé de com',
+    roleId: 'charge_com',
     permission: 'editeur',
     email: 'lina@designcollab.app',
     color: '#2C4A6E',
@@ -544,6 +549,40 @@ export function createSeedData(): AppData {
       notifications: true,
     },
     templates: [],
+    ratings: [],
+    sentReports: [],
+    entrepreneurs: [
+      {
+        id: 'ent_1',
+        name: 'Awa Diop',
+        company: 'Atelier Kora',
+        stage: 'acceleration',
+        contact: 'awa@atelier-kora.sn',
+        notes: 'Prépare la levée de fonds de printemps.',
+        ownerId: 'm1',
+        createdAt: hoursAgo(120),
+      },
+      {
+        id: 'ent_2',
+        name: 'Marc Tshibangu',
+        company: 'Lumen Studio',
+        stage: 'incubation',
+        contact: 'marc@lumen.studio',
+        notes: 'Structuration de l’offre et marque employeur.',
+        ownerId: 'm1',
+        createdAt: hoursAgo(300),
+      },
+      {
+        id: 'ent_3',
+        name: 'Fatou Camara',
+        company: 'Racines Textiles',
+        stage: 'sortie',
+        contact: 'fatou@racines.co',
+        notes: 'Autonomie atteinte, suivi trimestriel.',
+        ownerId: 'm1',
+        createdAt: hoursAgo(720),
+      },
+    ],
   };
 }
 

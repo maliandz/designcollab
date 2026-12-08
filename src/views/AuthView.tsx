@@ -1,82 +1,106 @@
-import {
-  ArrowRight,
-  Asterisk,
-  FolderKanban,
-  LayoutDashboard,
-  ShieldCheck,
-  Users,
-} from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, Asterisk, Loader2 } from 'lucide-react';
+import { ROLE_OPTIONS, ROLES } from '../roles';
 import { useApp } from '../store';
+import type { RoleId } from '../types';
 
 const AUTH_NOTICES: Record<string, string> = {
   unconfigured:
-    'La connexion Google n’est pas encore configurée sur cette installation. Utilisez Freebuff en attendant.',
+    'La connexion Google n’est pas encore configurée sur cette installation. Utilisez votre adresse e-mail.',
   denied: 'Connexion Google annulée.',
   invalid: 'La connexion Google a expiré. Réessayez.',
   failed: 'La connexion Google a échoué. Réessayez.',
 };
 
+type Mode = 'signin' | 'signup';
+
 export function AuthView() {
-  const { signIn, signInWithGoogle } = useApp();
+  const { signInWithGoogle, signIn, reload } = useApp();
+  const [mode, setMode] = useState<Mode>('signin');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<RoleId>('directeur');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
   const noticeKey = new URLSearchParams(window.location.search).get('auth');
   const notice = noticeKey ? AUTH_NOTICES[noticeKey] : undefined;
 
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const response = await fetch(
+        mode === 'signup' ? '/api/auth/signup' : '/api/auth/login',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(
+            mode === 'signup'
+              ? { name, email, password, role }
+              : { email, password },
+          ),
+        },
+      );
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setError(body.error ?? 'Connexion impossible.');
+        return;
+      }
+      await reload();
+    } catch {
+      setError('Connexion impossible. Vérifiez votre réseau.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setError('');
+  }
+
   return (
     <div className="auth">
-      <aside className="auth-art">
-        <div className="auth-art-inner">
-          <div className="auth-logo">
-            <span className="brand-mark">
-              <Asterisk size={21} strokeWidth={2.4} />
-            </span>
-            <div>
-              <span className="auth-logo-name">DesignCollab</span>
-              <span className="auth-logo-sub">Édition Bureau</span>
-            </div>
-          </div>
-
-          <div>
-            <h1 className="auth-art-title">
-              Toute votre activité créative, dans une seule fenêtre.
-            </h1>
-            <p className="auth-art-text">
-              Projets, tâches et fichiers réunis dans un espace de travail partagé par
-              votre équipe.
-            </p>
-            <div className="auth-points">
-              <div className="auth-point">
-                <span className="auth-point-icon">
-                  <LayoutDashboard size={14} />
-                </span>
-                <span>Un tableau de bord clair : projets, échéances et activité.</span>
-              </div>
-              <div className="auth-point">
-                <span className="auth-point-icon">
-                  <FolderKanban size={14} />
-                </span>
-                <span>Des fiches projet complètes, des tâches et des fichiers liés.</span>
-              </div>
-              <div className="auth-point">
-                <span className="auth-point-icon">
-                  <Users size={14} />
-                </span>
-                <span>
-                  Un espace commun : ce que vous modifiez apparaît pour toute l’équipe.
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="auth-footnote">
-          DesignCollab Édition Bureau · Version 1.1.0 — Données synchronisées.
-        </div>
-      </aside>
-
       <main className="auth-panel">
         <div className="auth-card">
+          <div className="auth-brand">
+            <span className="auth-brand-mark">
+              <Asterisk size={19} strokeWidth={2.2} />
+            </span>
+            <span className="auth-brand-name">DesignCollab</span>
+          </div>
+
           <div className="auth-card-head">
-            <h1>Connexion</h1>
-            <p>Retrouvez l’espace de travail de votre studio et poursuivez vos projets.</p>
+            <h1>{mode === 'signin' ? 'Se connecter' : 'Créer un compte'}</h1>
+            <p>
+              {mode === 'signin'
+                ? 'Entrez dans l’espace de travail de votre entreprise.'
+                : 'Rejoignez l’espace et choisissez votre rôle dans l’équipe.'}
+            </p>
+          </div>
+
+          <div className="auth-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              className={`auth-tab${mode === 'signin' ? ' active' : ''}`}
+              onClick={() => switchMode('signin')}
+            >
+              Connexion
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              className={`auth-tab${mode === 'signup' ? ' active' : ''}`}
+              onClick={() => switchMode('signup')}
+            >
+              Inscription
+            </button>
           </div>
 
           {notice && (
@@ -85,41 +109,121 @@ export function AuthView() {
             </div>
           )}
 
+          <form className="auth-form" onSubmit={submit}>
+            {mode === 'signup' && (
+              <div className="field">
+                <label className="field-label" htmlFor="auth-name">
+                  Nom complet
+                </label>
+                <input
+                  id="auth-name"
+                  className="input"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Aminata Diallo"
+                  autoComplete="name"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="field">
+              <label className="field-label" htmlFor="auth-email">
+                Adresse e-mail
+              </label>
+              <input
+                id="auth-email"
+                className="input"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="vous@entreprise.com"
+                autoComplete="email"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="auth-password">
+                Mot de passe
+              </label>
+              <input
+                id="auth-password"
+                className="input"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={mode === 'signup' ? '8 caractères minimum' : '••••••••'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                required
+              />
+            </div>
+
+            {mode === 'signup' && (
+              <div className="field">
+                <label className="field-label" htmlFor="auth-role">
+                  Votre rôle
+                </label>
+                <select
+                  id="auth-role"
+                  className="select"
+                  value={role}
+                  onChange={(event) => setRole(event.target.value as RoleId)}
+                >
+                  {ROLE_OPTIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {ROLES[option].label}
+                    </option>
+                  ))}
+                </select>
+                <span className="field-hint">{ROLES[role].tagline}</span>
+              </div>
+            )}
+
+            {error && (
+              <div className="auth-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={busy}
+            >
+              {busy && <Loader2 size={15} className="spin" />}
+              {mode === 'signin' ? 'Se connecter' : 'Créer mon compte'}
+              {!busy && <ArrowRight size={15} />}
+            </button>
+          </form>
+
+          <div className="auth-divider">
+            <span>ou</span>
+          </div>
+
           <button
             type="button"
-            className="btn btn-primary btn-block"
+            className="btn btn-secondary btn-block"
             onClick={signInWithGoogle}
           >
             <span className="provider-mark" aria-hidden="true">
               G
             </span>
             Continuer avec Google
-            <ArrowRight size={16} />
           </button>
 
           <button
             type="button"
-            className="btn btn-secondary btn-block"
+            className="auth-link"
             onClick={signIn}
           >
             Continuer avec Freebuff (GitHub ou Apple)
           </button>
 
-          <div className="auth-demo">
-            <div className="auth-demo-title">
-              <ShieldCheck size={13} /> Compte vérifié
-            </div>
-            <p>
-              Connexion directe avec votre compte Google, ou via Freebuff pour GitHub
-              et Apple. DesignCollab ne stocke aucun mot de passe et ne voit jamais vos
-              identifiants Google.
-            </p>
-          </div>
-
-          <div className="auth-switch">
-            Premier accès ? Votre compte devra être approuvé par un administrateur du
-            studio avant d’ouvrir l’espace de travail.
-          </div>
+          <p className="auth-legal">
+            Un compte est actif dès l’inscription. La direction peut modifier les
+            rôles depuis Paramètres → Membres.
+          </p>
         </div>
       </main>
     </div>

@@ -6,8 +6,10 @@ import { createFreebuffAuth, isSameOriginRequest } from '@freebuff/auth';
 import {
   GOOGLE_ROUTES,
   handleGoogleRoutes,
+  issueSessionCookie,
   readSessionUser,
 } from './google.js';
+import { ensureAccountsSchema, registerAccount, verifyAccount } from './accounts.js';
 import {
   UPLOAD_URL_TTL,
   deleteObject,
@@ -19,19 +21,34 @@ import {
 import { planDocuments } from './ai.js';
 
 const STUDIO_ID = 'studio';
-// Demo mode: without a session a visitor is treated as this shared guest rather
-// than being sent to the sign-in screen. Anyone with the URL can read and edit
-// the studio — put the session gate back before real data returns.
-const DEMO_USER = {
-  sub: 'demo-guest',
-  name: 'Invité',
-  email: 'invite@designcollab.app',
-  picture: null,
-};
 const MAX_DATA_BYTES = 2_000_000;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MEMBER_COLORS = ['#0F1E33', '#1F5EA8', '#3E6E9E', '#4B7BB5', '#5A7C3A', '#2C4A6E'];
-const MEMBER_ROLE_LABEL = { owner: 'Administrateur', member: "Membre de l'équipe" };
+const MEMBER_ROLE_LABEL = {
+  owner: 'Directeur',
+  directeur: 'Directeur',
+  responsable_hub: 'Responsable Hub',
+  chef_projet: 'Chef de projet',
+  charge_accompagnement: "Chargé d'accompagnement",
+  graphiste: 'Graphiste',
+  charge_com: 'Chargé de com',
+  videaste: 'Vidéaste',
+  member: "Membre de l'équipe",
+  membre: "Membre de l'équipe",
+};
+
+const ADMIN_ROLES = new Set(['owner', 'directeur']);
+const MANAGER_ROLES = new Set([
+  'owner',
+  'directeur',
+  'responsable_hub',
+  'chef_projet',
+  'charge_accompagnement',
+]);
+
+function isAdmin(role) {
+  return ADMIN_ROLES.has(String(role));
+}
 
 let auth;
 let schemaReady;
@@ -41,8 +58,11 @@ const JSON_HEADERS = {
   'cache-control': 'private, no-store',
 };
 
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+function json(body, status = 200, headers = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...JSON_HEADERS, ...headers },
+  });
 }
 
 function ensureSchema(env) {
@@ -210,6 +230,8 @@ function syncMember(data, user, role) {
     id,
     name: displayName(user),
     role: MEMBER_ROLE_LABEL[role] ?? MEMBER_ROLE_LABEL.member,
+    roleId: role === 'owner' ? 'directeur' : role === 'member' ? 'membre' : role,
+    permission: isAdmin(role) ? 'admin' : 'editeur',
     email: user.email ?? '',
     color: colorFor(user.sub),
   });
@@ -573,8 +595,8 @@ async function handleDeleteFile(request, env, user, id) {
 
 async function handleMembers(env, user) {
   const membership = await getMembership(env, user);
-  if (membership.role !== 'owner' || membership.status !== 'active') {
-    return json({ error: 'Réservé à l’administrateur.' }, 403);
+  if (!isAdmin(membership.role) || membership.status !== 'active') {
+    return json({ error: 'Réservé à la direction.' }, 403);
   }
   const rows = await env.DB.prepare(
     'SELECT user_sub, name, email, role, status, created_at, last_seen_at FROM membership ORDER BY status ASC, created_at ASC',
@@ -587,8 +609,8 @@ async function handleMemberAction(request, env, user) {
     return json({ error: 'Origine non autorisée.' }, 403);
   }
   const membership = await getMembership(env, user);
-  if (membership.role !== 'owner' || membership.status !== 'active') {
-    return json({ error: 'Réservé à l’administrateur.' }, 403);
+  if (!isAdmin(membership.role) || membership.status !== 'active') {
+    return json({ error: 'Réservé à la direction.' }, 403);
   }
 
   let body;
@@ -634,7 +656,7 @@ async function handleMemberAction(request, env, user) {
     return json({ ok: true, sub, role: 'member' });
   }
 
-  if (target.role === 'owner') {
+  if (isAdmin(target.role)) {
     return json({ error: 'Retirez d’abord l’administration de ce compte.' }, 400);
   }
 
@@ -690,15 +712,105 @@ async function handleAiPlan(request, env) {
   return json(result.payload, result.status);
 }
 
+// --- Email + password sign-in ---------------------------------------------
+// Sign-up and sign-in sit ahead of the session gate: they are how a visitor
+// obtains the signed session cookie the rest of the API expects.
+
+async function openMembership(env, user, role) {
+  await ensureSchema(env);
+  await ensureAccountsSchema(env);
+  const now = new Date().toISOString();
+  const existing = await env.DB.prepare('SELECT user_sub FROM membership WHERE user_sub = ?')
+    .bind(user.sub)
+    .first();
+  if (existing) return;
+  await env.DB.prepare(
+    'INSERT INTO membership (user_sub, email, name, picture, role, status, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(
+      user.sub,
+      user.email ?? null,
+      user.name ?? null,
+      null,
+      role,
+      'active',
+      now,
+      now,
+    )
+    .run();
+}
+
+async function readCredentialsRole(env, sub) {
+  const row = await env.DB.prepare('SELECT role FROM credentials WHERE user_sub = ?')
+    .bind(sub)
+    .first();
+  return row?.role ?? 'membre';
+}
+
+async function handleSignup(request, env) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+
+  const result = await registerAccount(env, body);
+  if (!result.ok) return json({ error: result.error }, result.status);
+  await openMembership(env, result.user, result.role);
+
+  return json(
+    { ok: true, user: result.user, role: result.role },
+    200,
+    { 'set-cookie': await issueSessionCookie(env, result.user) },
+  );
+}
+
+async function handleLogin(request, env) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+
+  const result = await verifyAccount(env, body);
+  if (!result.ok) return json({ error: result.error }, result.status);
+  const role = result.role ?? (await readCredentialsRole(env, result.user.sub));
+  await openMembership(env, result.user, role);
+
+  return json(
+    { ok: true, user: result.user, role },
+    200,
+    { 'set-cookie': await issueSessionCookie(env, result.user) },
+  );
+}
+
 function createHandler(instance) {
   const appHandler = instance.wrap(async (request, env) => {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith('/api/')) {
+      try {
+        if (url.pathname === '/api/auth/signup' && request.method === 'POST') {
+          return await handleSignup(request, env);
+        }
+        if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+          return await handleLogin(request, env);
+        }
+      } catch (error) {
+        console.error('Auth error', url.pathname, error);
+        return json({ error: 'Erreur serveur.' }, 500);
+      }
+
       const user =
-        (await readSessionUser(request, env)) ??
-        (await instance.getUser(request)) ??
-        DEMO_USER;
+        (await readSessionUser(request, env)) ?? (await instance.getUser(request));
       if (!user) return json({ error: 'Connexion requise.' }, 401);
 
       try {

@@ -85,6 +85,23 @@ function secureCookies(env) {
   return String(env.APP_ORIGIN ?? '').startsWith('https://');
 }
 
+/** Signed session cookie shared by every sign-in route of this Worker. */
+export async function issueSessionCookie(env, user) {
+  const session = await sign(env, {
+    sub: user.sub,
+    email: user.email ?? null,
+    name: user.name ?? null,
+    picture: user.picture ?? null,
+    provider: user.provider ?? 'password',
+    iat: nowSeconds(),
+    exp: nowSeconds() + SESSION_TTL_SECONDS,
+  });
+  return cookie(SESSION_COOKIE, session, {
+    maxAge: SESSION_TTL_SECONDS,
+    secure: secureCookies(env),
+  });
+}
+
 async function signingKey(env) {
   return crypto.subtle.importKey(
     'raw',

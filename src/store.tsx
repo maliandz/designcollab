@@ -15,6 +15,7 @@ import {
   uid,
 } from './lib';
 import { createSeedData } from './seed';
+import { resolveRole, type RoleDefinition } from './roles';
 import type {
   ActionResult,
   Activity,
@@ -27,6 +28,7 @@ import type {
   Preferences,
   Project,
   ProjectInput,
+  RoleId,
   TargetType,
   Task,
   TaskInput,
@@ -49,6 +51,9 @@ const EMPTY_DATA: AppData = {
   activity: [],
   preferences: { density: 'confort', notifications: true },
   templates: [],
+  ratings: [],
+  sentReports: [],
+  entrepreneurs: [],
 };
 
 interface WorkspaceUser {
@@ -73,6 +78,8 @@ interface AppContextValue {
   me: Member | null;
   user: WorkspaceUser | null;
   role: string;
+  roleId: RoleId;
+  roleDef: RoleDefinition;
   roleLabel: string;
   permission: Permission;
   status: SessionStatus;
@@ -86,6 +93,24 @@ interface AppContextValue {
   saveProjectAsTemplate: (projectId: string) => string | null;
   createProjectFromTemplate: (templateId: string, name?: string) => string | null;
   deleteTemplate: (id: string) => void;
+  setRating: (memberId: string, score: number, note: string) => void;
+  sendReport: (input: {
+    title: string;
+    period: string;
+    recipients: string[];
+    body: string;
+  }) => string;
+  addEntrepreneur: (input: {
+    name: string;
+    company: string;
+    stage: 'incubation' | 'acceleration' | 'sortie';
+    contact: string;
+    notes: string;
+  }) => string;
+  setEntrepreneurStage: (
+    id: string,
+    stage: 'incubation' | 'acceleration' | 'sortie',
+  ) => void;
   createTask: (input: TaskInput) => string;
   createFile: (input: FileInput) => string;
   uploadFile: (file: File, input: Omit<FileInput, 'size'>) => Promise<string>;
@@ -221,8 +246,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessionMember, setSessionMember] = useState<Member | null>(null);
   const [role, setRole] = useState('member');
   const [roleLabel, setRoleLabel] = useState("Membre de l'équipe");
-  const [permission, setPermission] = useState<Permission>('admin');
+  const [permission, setPermission] = useState<Permission>('editeur');
   const [accounts, setAccounts] = useState<StudioAccount[]>([]);
+  const roleDef = useMemo(() => resolveRole(role), [role]);
 
   const dataRef = useRef<AppData>(EMPTY_DATA);
   const revRef = useRef(0);
@@ -305,9 +331,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
 
       setSessionMember(body.member ?? null);
-      setRole(body.membership?.role ?? 'member');
-      setRoleLabel(body.membership?.label ?? "Membre de l'équipe");
-      setPermission((body.member as Member | null)?.permission ?? 'admin');
+      const studioRole = body.membership?.role ?? 'member';
+      setRole(studioRole);
+      setRoleLabel(body.membership?.label ?? resolveRole(studioRole).label);
+      setPermission(resolveRole(studioRole).permission);
 
       if (!body.data) {
         const seeded = seedForServer();
@@ -316,7 +343,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await persist(seeded);
         return;
       }
-      const loaded = { ...(body.data as AppData), accounts: [], templates: (body.data as AppData).templates ?? [] };
+      const loaded: AppData = {
+        ...(body.data as AppData),
+        accounts: [],
+        templates: (body.data as AppData).templates ?? [],
+        ratings: (body.data as AppData).ratings ?? [],
+        sentReports: (body.data as AppData).sentReports ?? [],
+        entrepreneurs: (body.data as AppData).entrepreneurs ?? [],
+      };
       applyData(loaded);
       setStatus('ready');
       // A workspace saved before the blue restyle keeps its warm avatar colours.
@@ -406,13 +440,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     async function signOut() {
-      // The board's own Google session first, then the Freebuff cookie.
+      // Clear the board's own session, then the Freebuff cookie when present.
       await fetch('/auth/signout', { method: 'POST' }).catch(() => undefined);
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = '/auth/freebuff/signout';
-      document.body.appendChild(form);
-      form.submit();
+      await fetch('/auth/freebuff/signout', {
+        method: 'POST',
+        redirect: 'follow',
+      }).catch(() => undefined);
+      window.location.assign('/');
     }
 
     function exportData() {
@@ -758,6 +792,106 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
     }
 
+    function setRating(memberId: string, score: number, note: string) {
+      if (roleDef.permission !== 'admin') return;
+      const clamped = Math.max(0, Math.min(10, Math.round(score * 10) / 10));
+      mutate((prev) => {
+        const others = (prev.ratings ?? []).filter(
+          (item) => item.memberId !== memberId,
+        );
+        return {
+          ...prev,
+          ratings: [
+            ...others,
+            {
+              memberId,
+              score: clamped,
+              note: note.trim(),
+              authorId: actorId(),
+              updatedAt: new Date().toISOString(),
+            },
+          ],
+        };
+      });
+    }
+
+    function sendReport(input: {
+      title: string;
+      period: string;
+      recipients: string[];
+      body: string;
+    }): string {
+      const id = uid('rpt');
+      const title = input.title.trim() || 'Rapport d’activité';
+      mutate((prev) => ({
+        ...prev,
+        sentReports: [
+          {
+            id,
+            title,
+            period: input.period,
+            recipients: input.recipients,
+            body: input.body.trim(),
+            authorId: actorId(),
+            createdAt: new Date().toISOString(),
+          },
+          ...(prev.sentReports ?? []),
+        ],
+        activity: [
+          makeActivity(actorId(), 'project', `a envoyé le rapport « ${title} »`),
+          ...prev.activity,
+        ],
+      }));
+      return id;
+    }
+
+    function addEntrepreneur(input: {
+      name: string;
+      company: string;
+      stage: 'incubation' | 'acceleration' | 'sortie';
+      contact: string;
+      notes: string;
+    }): string {
+      const id = uid('ent');
+      mutate((prev) => ({
+        ...prev,
+        entrepreneurs: [
+          {
+            id,
+            name: input.name.trim(),
+            company: input.company.trim(),
+            stage: input.stage,
+            contact: input.contact.trim(),
+            notes: input.notes.trim(),
+            ownerId: actorId(),
+            createdAt: new Date().toISOString(),
+          },
+          ...(prev.entrepreneurs ?? []),
+        ],
+        activity: [
+          makeActivity(
+            actorId(),
+            'project',
+            `a ajouté l’entrepreneur « ${input.name.trim()} »`,
+          ),
+          ...prev.activity,
+        ],
+      }));
+      return id;
+    }
+
+    function setEntrepreneurStage(
+      id: string,
+      stage: 'incubation' | 'acceleration' | 'sortie',
+    ) {
+      mutate((prev) => ({
+        ...prev,
+        entrepreneurs: (prev.entrepreneurs ?? []).map((item) =>
+          item.id === id ? { ...item, stage } : item,
+        ),
+      }));
+    }
+
     function updateProfile(patch: {
       name: string;
       role: string;
@@ -827,6 +961,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       me,
       user,
       role,
+      roleId: roleDef.id,
+      roleDef,
       roleLabel,
       permission,
       status,
@@ -842,6 +978,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteTemplate,
       createTask,
       createFile,
+      setRating,
+      sendReport,
+      addEntrepreneur,
+      setEntrepreneurStage,
       uploadFile,
       updateTaskStatus,
       addComment,
@@ -854,7 +994,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteProject,
       deleteTask,
     };
-  }, [data, me, user, role, roleLabel, permission, status, saveState, accounts]);
+  }, [data, me, user, role, roleDef, roleLabel, permission, status, saveState, accounts]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

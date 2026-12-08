@@ -8,10 +8,63 @@ export type Density = 'confort' | 'compact';
 export type Permission = 'admin' | 'editeur' | 'lecteur';
 export type CreateKind = 'project' | 'task' | 'file';
 
+export type RoleId =
+  | 'directeur'
+  | 'responsable_hub'
+  | 'chef_projet'
+  | 'charge_accompagnement'
+  | 'graphiste'
+  | 'charge_com'
+  | 'videaste'
+  | 'membre';
+
+export type ToolId =
+  | 'dashboard'
+  | 'projects'
+  | 'tasks'
+  | 'files'
+  | 'reports'
+  | 'rating'
+  | 'report-send'
+  | 'timeline'
+  | 'entrepreneurs'
+  | 'settings';
+
+/** A rating one studio lead gives a member (0–10). */
+export interface TeamRating {
+  memberId: string;
+  score: number;
+  note: string;
+  updatedAt: string;
+  authorId: string;
+}
+
+export interface SentReport {
+  id: string;
+  title: string;
+  period: string;
+  recipients: string[];
+  body: string;
+  authorId: string;
+  createdAt: string;
+}
+
+export interface Entrepreneur {
+  id: string;
+  name: string;
+  company: string;
+  stage: 'incubation' | 'acceleration' | 'sortie';
+  contact: string;
+  notes: string;
+  ownerId: string;
+  createdAt: string;
+}
+
 export interface Member {
   id: string;
   name: string;
   role: string;
+  roleId?: RoleId;
   permission: Permission;
   email: string;
   color: string;
@@ -109,6 +162,9 @@ export interface AppData {
   activity: Activity[];
   preferences: Preferences;
   templates: ProjectTemplate[];
+  ratings?: TeamRating[];
+  sentReports?: SentReport[];
+  entrepreneurs?: Entrepreneur[];
 }
 
 export type View =
@@ -119,6 +175,10 @@ export type View =
   | { name: 'files' }
   | { name: 'file'; id: string }
   | { name: 'reports' }
+  | { name: 'rating' }
+  | { name: 'report-send' }
+  | { name: 'timeline' }
+  | { name: 'entrepreneurs' }
   | { name: 'settings' };
 
 export interface ProjectInput {

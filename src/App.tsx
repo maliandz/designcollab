@@ -8,17 +8,21 @@ import { Sidebar } from './components/Sidebar';
 import { TaskDetailModal } from './components/TaskDetailModal';
 import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 import { useApp } from './store';
-import type { CreateKind, View } from './types';
+import type { CreateKind, ToolId, View } from './types';
 import { AuthView } from './views/AuthView';
 import { Dashboard } from './views/Dashboard';
+import { EntrepreneursView } from './views/EntrepreneursView';
 import { FileDetail } from './views/FileDetail';
 import { FilesView } from './views/FilesView';
 import { ProjectDetail } from './views/ProjectDetail';
 import { PendingView } from './views/PendingView';
 import { ProjectsView } from './views/ProjectsView';
+import { ReportSendView } from './views/ReportSendView';
 import { Reports } from './views/Reports';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
+import { TeamRatingView } from './views/TeamRatingView';
+import { TimelineView } from './views/TimelineView';
 
 function activeSectionFor(view: View): string {
   if (view.name === 'project') return 'projects';
@@ -27,7 +31,7 @@ function activeSectionFor(view: View): string {
 }
 
 export default function App() {
-  const { data, me, status, reload } = useApp();
+  const { data, me, status, reload, roleDef } = useApp();
   const [view, setView] = useState<View>({ name: 'dashboard' });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
@@ -40,6 +44,12 @@ export default function App() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [view]);
+
+  // A role can only open the tools it owns; a stale view falls back home.
+  useEffect(() => {
+    const section = activeSectionFor(view) as ToolId;
+    if (!roleDef.tools.includes(section)) setView({ name: 'dashboard' });
+  }, [view, roleDef]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -149,6 +159,10 @@ export default function App() {
               <FileDetail fileId={view.id} navigate={navigate} />
             )}
             {view.name === 'reports' && <Reports />}
+            {view.name === 'rating' && <TeamRatingView />}
+            {view.name === 'report-send' && <ReportSendView />}
+            {view.name === 'timeline' && <TimelineView navigate={navigate} />}
+            {view.name === 'entrepreneurs' && <EntrepreneursView />}
               {view.name === 'settings' && <SettingsView />}
             </div>
           </div>
@@ -177,6 +191,7 @@ export default function App() {
           }}
         />
       )}
+      {['directeur', 'responsable_hub', 'chef_projet'].includes(roleDef.id) && (
       <button
         type="button"
         className="ai-fab"
@@ -187,6 +202,7 @@ export default function App() {
       >
         <Sparkles size={23} strokeWidth={1.9} />
       </button>
+      )}
 
       {searchOpen && (
         <SearchModal
