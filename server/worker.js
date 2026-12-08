@@ -741,7 +741,7 @@ async function openMembership(env, user, role) {
 }
 
 async function readCredentialsRole(env, sub) {
-  const row = await env.DB.prepare('SELECT role FROM credentials WHERE user_sub = ?')
+  const row = await env.DB.prepare('SELECT role FROM studio_credentials WHERE user_sub = ?')
     .bind(sub)
     .first();
   return row?.role ?? 'membre';

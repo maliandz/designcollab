@@ -4,7 +4,8 @@
 // PBKDF2-SHA256 derivation (120 000 iterations) in its own D1 table. The
 // session cookie is the same signed cookie Google sign-in issues.
 
-const ITERATIONS = 120_000;
+// The Sites runtime rejects PBKDF2 above 100 000 iterations.
+const ITERATIONS = 100_000;
 const KEY_LENGTH = 32;
 const MIN_PASSWORD = 8;
 
@@ -24,7 +25,7 @@ let tableReady;
 export function ensureAccountsSchema(env) {
   if (!tableReady) {
     tableReady = env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS credentials (
+      `CREATE TABLE IF NOT EXISTS studio_credentials (
          email TEXT PRIMARY KEY,
          user_sub TEXT NOT NULL UNIQUE,
          name TEXT NOT NULL,
@@ -122,7 +123,7 @@ export async function registerAccount(env, input) {
     return { error: 'Choisissez un rôle dans l’entreprise.', status: 400 };
   }
 
-  const existing = await env.DB.prepare('SELECT email FROM credentials WHERE email = ?')
+  const existing = await env.DB.prepare('SELECT email FROM studio_credentials WHERE email = ?')
     .bind(email)
     .first();
   if (existing) {
@@ -135,7 +136,7 @@ export async function registerAccount(env, input) {
   const now = new Date().toISOString();
 
   await env.DB.prepare(
-    'INSERT INTO credentials (email, user_sub, name, salt, hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO studio_credentials (email, user_sub, name, salt, hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
   )
     .bind(email, sub, name, salt, hash, role, now)
     .run();
@@ -156,7 +157,7 @@ export async function verifyAccount(env, input) {
     return { error: 'Renseignez votre adresse et votre mot de passe.', status: 400 };
   }
 
-  const row = await env.DB.prepare('SELECT * FROM credentials WHERE email = ?').bind(email).first();
+  const row = await env.DB.prepare('SELECT * FROM studio_credentials WHERE email = ?').bind(email).first();
   if (!row) {
     return { error: 'Adresse ou mot de passe incorrect.', status: 401 };
   }
