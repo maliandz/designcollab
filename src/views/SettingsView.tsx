@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   Download,
+  KeyRound,
   LogOut,
+  Mail,
   MonitorSmartphone,
   Palette,
   ShieldCheck,
@@ -21,6 +23,8 @@ export function SettingsView() {
     role: workspaceRole,
     updateProfile,
     updatePreferences,
+    changeAccountEmail,
+    changeAccountPassword,
     signOut,
     exportData,
     accounts,
@@ -29,16 +33,32 @@ export function SettingsView() {
   } = useApp();
   const [name, setName] = useState(me?.name ?? '');
   const [role, setRole] = useState(me?.role ?? '');
-  const [email, setEmail] = useState(me?.email ?? '');
   const [color, setColor] = useState(me?.color ?? AVATAR_COLORS[0]);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [memberError, setMemberError] = useState('');
   const [busySub, setBusySub] = useState<string | null>(null);
 
+  const [loginEmail, setLoginEmail] = useState(user?.email ?? '');
+  const [emailError, setEmailError] = useState('');
+  const [emailNotice, setEmailNotice] = useState('');
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+
+  const hasPasswordAccount = user?.provider === 'password';
+
   useEffect(() => {
     if (workspaceRole === 'owner') void loadMembers();
   }, [workspaceRole, loadMembers]);
+
+  useEffect(() => {
+    setLoginEmail(user?.email ?? '');
+  }, [user?.email]);
 
   async function changeAccess(
     sub: string,
@@ -59,13 +79,18 @@ export function SettingsView() {
     name: name || 'Votre nom',
     role: role || 'Votre rôle',
     permission: me?.permission ?? 'editeur',
-    email: email || 'votre@email.fr',
+    email: loginEmail || me?.email || 'votre@email.fr',
     color,
   };
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = updateProfile({ name, role, email, color });
+    const result = updateProfile({
+      name,
+      role,
+      email: me?.email ?? loginEmail,
+      color,
+    });
     if (!result.ok) {
       setError(result.error ?? 'Une erreur est survenue.');
       setSaved(false);
@@ -73,6 +98,41 @@ export function SettingsView() {
     }
     setError('');
     setSaved(true);
+  }
+
+  async function saveEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailError('');
+    setEmailNotice('');
+    setEmailBusy(true);
+    const result = await changeAccountEmail(loginEmail.trim());
+    if (!result.ok) {
+      setEmailError(result.error ?? 'Modification impossible.');
+    } else {
+      setEmailNotice('Adresse de connexion mise à jour.');
+    }
+    setEmailBusy(false);
+  }
+
+  async function savePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordNotice('');
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Les deux mots de passe ne sont pas identiques.');
+      return;
+    }
+    setPasswordBusy(true);
+    const result = await changeAccountPassword({ currentPassword, newPassword });
+    if (!result.ok) {
+      setPasswordError(result.error ?? 'Modification impossible.');
+    } else {
+      setPasswordNotice('Mot de passe mis à jour.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    }
+    setPasswordBusy(false);
   }
 
   function changeDensity(density: Density) {
@@ -84,7 +144,7 @@ export function SettingsView() {
     <div className="section-head">
       <div>
         <div className="section-title">Paramètres</div>
-        <div className="section-sub">Profil, préférences et session.</div>
+        <div className="section-sub">Profil, connexion, préférences et session.</div>
       </div>
     </div>
     <div className="settings-grid">
@@ -138,21 +198,6 @@ export function SettingsView() {
                 />
               </div>
               <div className="field span-2">
-                <label className="field-label" htmlFor="settings-email">
-                  Adresse e-mail
-                </label>
-                <input
-                  id="settings-email"
-                  type="email"
-                  className="input"
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value);
-                    setSaved(false);
-                  }}
-                />
-              </div>
-              <div className="field span-2">
                 <span className="field-label">Couleur d’avatar</span>
                 <div className="swatches">
                   {AVATAR_COLORS.map((swatch) => (
@@ -192,6 +237,119 @@ export function SettingsView() {
             </div>
           </form>
         </section>
+
+        {hasPasswordAccount ? (
+          <section className="card">
+            <div className="settings-head">
+              <div className="settings-title">Connexion</div>
+              <p className="settings-sub">
+                L’adresse et le mot de passe de votre compte. Les autres appareils
+                gardent leur session ouverte.
+              </p>
+            </div>
+            <div className="settings-body">
+              <form className="form-grid" onSubmit={saveEmail}>
+                <div className="field span-2">
+                  <label className="field-label" htmlFor="settings-login-email">
+                    <Mail size={13} /> Adresse de connexion
+                  </label>
+                  <input
+                    id="settings-login-email"
+                    type="email"
+                    className="input"
+                    value={loginEmail}
+                    onChange={(event) => setLoginEmail(event.target.value)}
+                    required
+                  />
+                </div>
+                {emailError && (
+                  <span className="field-error span-2" role="alert">
+                    {emailError}
+                  </span>
+                )}
+                {emailNotice && (
+                  <div className="form-success span-2" role="status">
+                    <Check size={14} />
+                    {emailNotice}
+                  </div>
+                )}
+                <div className="form-footer span-2">
+                  <button
+                    type="submit"
+                    className="btn btn-secondary btn-sm"
+                    disabled={emailBusy}
+                  >
+                    Changer l’adresse
+                  </button>
+                </div>
+              </form>
+
+              <form className="form-grid" onSubmit={savePassword}>
+                <div className="field span-2">
+                  <span className="field-label">
+                    <KeyRound size={13} /> Mot de passe
+                  </span>
+                  <input
+                    className="input"
+                    type="password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    placeholder="Mot de passe actuel"
+                    autoComplete="current-password"
+                    aria-label="Mot de passe actuel"
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <input
+                    className="input"
+                    type="password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    placeholder="Nouveau mot de passe"
+                    autoComplete="new-password"
+                    aria-label="Nouveau mot de passe"
+                    minLength={8}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <input
+                    className="input"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="Confirmer"
+                    autoComplete="new-password"
+                    aria-label="Confirmer le nouveau mot de passe"
+                    minLength={8}
+                    required
+                  />
+                </div>
+                {passwordError && (
+                  <span className="field-error span-2" role="alert">
+                    {passwordError}
+                  </span>
+                )}
+                {passwordNotice && (
+                  <div className="form-success span-2" role="status">
+                    <Check size={14} />
+                    {passwordNotice}
+                  </div>
+                )}
+                <div className="form-footer span-2">
+                  <button
+                    type="submit"
+                    className="btn btn-secondary btn-sm"
+                    disabled={passwordBusy}
+                  >
+                    Changer le mot de passe
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+        ) : null}
 
         <section className="card">
           <div className="settings-head">
@@ -395,6 +553,16 @@ export function SettingsView() {
                 <span className="meta-value">DesignCollab Édition Bureau</span>
               </div>
             </div>
+            {!hasPasswordAccount && (
+              <div className="notice">
+                <ShieldCheck size={14} />
+                <span>
+                  Cette connexion n’a pas de mot de passe DesignCollab : la démo et
+                  Google gèrent l’identité. Le profil et les préférences se modifient
+                  ici.
+                </span>
+              </div>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-block"

@@ -61,6 +61,7 @@ interface WorkspaceUser {
   name?: string | null;
   email?: string | null;
   picture?: string | null;
+  provider?: string | null;
 }
 
 export interface StudioAccount {
@@ -127,6 +128,11 @@ interface AppContextValue {
     color: string;
   }) => ActionResult;
   updatePreferences: (patch: Partial<Preferences>) => void;
+  changeAccountEmail: (email: string) => Promise<ActionResult>;
+  changeAccountPassword: (input: {
+    currentPassword: string;
+    newPassword: string;
+  }) => Promise<ActionResult>;
   accounts: StudioAccount[];
   loadMembers: () => Promise<void>;
   setMemberStatus: (
@@ -941,6 +947,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
     }
 
+    async function changeAccountEmail(email: string): Promise<ActionResult> {
+      try {
+        const response = await fetch('/api/account', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'email', email }),
+        });
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!response.ok) {
+          return { ok: false, error: body.error ?? 'Modification impossible.' };
+        }
+        await reload();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Modification impossible. Vérifiez votre réseau.' };
+      }
+    }
+
+    async function changeAccountPassword(input: {
+      currentPassword: string;
+      newPassword: string;
+    }): Promise<ActionResult> {
+      try {
+        const response = await fetch('/api/account', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'password', ...input }),
+        });
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!response.ok) {
+          return { ok: false, error: body.error ?? 'Modification impossible.' };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Modification impossible. Vérifiez votre réseau.' };
+      }
+    }
+
     async function loadMembers() {
       const response = await fetch('/api/members', {
         headers: { accept: 'application/json' },
@@ -1000,6 +1048,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addComment,
       updateProfile,
       updatePreferences,
+      changeAccountEmail,
+      changeAccountPassword,
       accounts,
       loadMembers,
       setMemberStatus,

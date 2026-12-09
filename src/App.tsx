@@ -46,8 +46,10 @@ export default function App() {
   }, [view]);
 
   // A role can only open the tools it owns; a stale view falls back home.
+  // Settings belongs to every role, so it is never redirected.
   useEffect(() => {
     const section = activeSectionFor(view) as ToolId;
+    if (section === 'settings') return;
     if (!roleDef.tools.includes(section)) setView({ name: 'dashboard' });
   }, [view, roleDef]);
 

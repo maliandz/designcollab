@@ -9,7 +9,13 @@ import {
   issueSessionCookie,
   readSessionUser,
 } from './google.js';
-import { ensureAccountsSchema, registerAccount, verifyAccount } from './accounts.js';
+import {
+  changeAccountPassword,
+  ensureAccountsSchema,
+  registerAccount,
+  updateAccountEmail,
+  verifyAccount,
+} from './accounts.js';
 import {
   UPLOAD_URL_TTL,
   deleteObject,
@@ -254,6 +260,7 @@ async function handleBootstrap(request, env, user) {
         name: user.name ?? null,
         email: user.email ?? null,
         picture: user.picture ?? null,
+        provider: user.provider ?? null,
       },
       membership: { role: membership.role, status: membership.status },
       storage: storageMode(env),
@@ -271,7 +278,7 @@ async function handleBootstrap(request, env, user) {
       membership.role,
     );
     return json({
-      user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null },
+      user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null, provider: user.provider ?? null },
       membership: { role: membership.role, label: MEMBER_ROLE_LABEL[membership.role] ?? MEMBER_ROLE_LABEL.member },
       member: member.members[0],
       storage: storageMode(env),
@@ -292,7 +299,7 @@ async function handleBootstrap(request, env, user) {
   }
 
   return json({
-    user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null },
+    user: { sub: user.sub, name: user.name ?? null, email: user.email ?? null, picture: user.picture ?? null, provider: user.provider ?? null },
     membership: { role: membership.role, label: MEMBER_ROLE_LABEL[membership.role] ?? MEMBER_ROLE_LABEL.member },
     member: withMember.members.find((item) => item.id === memberIdFor(user.sub)),
     storage: storageMode(env),
@@ -826,6 +833,45 @@ async function handleDemo(request, env) {
   );
 }
 
+// --- Account settings -----------------------------------------------------
+// The signed-in person changes their own sign-in address and password. The
+// roster card is saved by the client; this route owns the account row.
+
+async function handleAccount(request, env, user) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête illisible.' }, 400);
+  }
+
+  try {
+    if (body?.action === 'email') {
+      const result = await updateAccountEmail(env, user.sub, body);
+      if (!result.ok) return json({ error: result.error }, result.status);
+      // The session carries the address, so it is re-signed with the new one.
+      return json(
+        { ok: true, email: result.email },
+        200,
+        { 'set-cookie': await issueSessionCookie(env, { ...user, email: result.email }) },
+      );
+    }
+    if (body?.action === 'password') {
+      const result = await changeAccountPassword(env, user.sub, body);
+      if (!result.ok) return json({ error: result.error }, result.status);
+      return json({ ok: true });
+    }
+  } catch (error) {
+    console.error('Account error', error);
+    return json({ error: 'Erreur serveur.' }, 500);
+  }
+
+  return json({ error: 'Action inconnue.' }, 400);
+}
+
 function createHandler(instance) {
   const appHandler = instance.wrap(async (request, env) => {
     const url = new URL(request.url);
@@ -872,6 +918,9 @@ function createHandler(instance) {
         }
         if (url.pathname === '/api/members/action' && request.method === 'POST') {
           return await handleMemberAction(request, env, user);
+        }
+        if (url.pathname === '/api/account' && request.method === 'POST') {
+          return await handleAccount(request, env, user);
         }
         if (url.pathname === '/api/workspace' && request.method === 'PUT') {
           return await handleSaveWorkspace(request, env, user);

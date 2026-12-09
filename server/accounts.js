@@ -167,3 +167,77 @@ export async function verifyAccount(env, input) {
   }
   return { ok: true, user: publicUser(row), role: row.role };
 }
+
+/** Changes the sign-in address of a password account. */
+export async function updateAccountEmail(env, sub, input) {
+  await ensureAccountsSchema(env);
+  const email = normaliseEmail(input?.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return { error: 'Cette adresse e-mail n’est pas valide.', status: 400 };
+  }
+
+  const row = await env.DB.prepare('SELECT email FROM studio_credentials WHERE user_sub = ?')
+    .bind(sub)
+    .first();
+  if (!row) {
+    return {
+      error: 'Cette connexion n’a pas de mot de passe : l’adresse est gérée par Google ou par la démo.',
+      status: 400,
+    };
+  }
+  if (row.email === email) return { ok: true, email };
+
+  const clash = await env.DB.prepare('SELECT email FROM studio_credentials WHERE email = ?')
+    .bind(email)
+    .first();
+  if (clash) return { error: 'Un compte existe déjà avec cette adresse.', status: 409 };
+
+  // The studio roster holds addresses too: the demo and Google accounts have no
+  // password row, so the credentials table alone does not catch every duplicate.
+  const inStudio = await env.DB.prepare(
+    'SELECT user_sub FROM membership WHERE lower(email) = ? AND user_sub <> ?',
+  )
+    .bind(email, sub)
+    .first();
+  if (inStudio) {
+    return { error: 'Un membre du studio utilise déjà cette adresse.', status: 409 };
+  }
+
+  await env.DB.prepare('UPDATE studio_credentials SET email = ? WHERE user_sub = ?')
+    .bind(email, sub)
+    .run();
+  return { ok: true, email };
+}
+
+/** Replaces the password of a password account after checking the old one. */
+export async function changeAccountPassword(env, sub, input) {
+  await ensureAccountsSchema(env);
+  const current = String(input?.currentPassword ?? '');
+  const next = String(input?.newPassword ?? '');
+
+  if (next.length < MIN_PASSWORD) {
+    return { error: `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`, status: 400 };
+  }
+
+  const row = await env.DB.prepare('SELECT salt, hash FROM studio_credentials WHERE user_sub = ?')
+    .bind(sub)
+    .first();
+  if (!row) {
+    return {
+      error: 'Cette connexion n’a pas de mot de passe : le compte est géré par Google ou par la démo.',
+      status: 400,
+    };
+  }
+
+  const currentHash = await derive(current, row.salt);
+  if (!equalText(currentHash, row.hash)) {
+    return { error: 'Mot de passe actuel incorrect.', status: 401 };
+  }
+
+  const salt = randomSalt();
+  const hash = await derive(next, salt);
+  await env.DB.prepare('UPDATE studio_credentials SET salt = ?, hash = ? WHERE user_sub = ?')
+    .bind(salt, hash, sub)
+    .run();
+  return { ok: true };
+}
