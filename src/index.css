@@ -6292,3 +6292,17 @@ table tr:hover td {
     margin-left: 120px;
   }
 }
+
+/* Desktop: the sidebar is part of the layout, never a drawer. The drawer rules
+   below 1025px set position, transform and transition, so they are undone here
+   for wider windows and a slide-out animation can never leave it off-canvas. */
+@media (min-width: 1025px) {
+  .sidebar {
+    position: relative;
+    transform: none;
+    translate: none;
+    transition: none;
+    box-shadow: none;
+    z-index: 45;
+  }
+}
