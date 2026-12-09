@@ -85,6 +85,7 @@ interface AppContextValue {
   status: SessionStatus;
   saveState: SaveState;
   signIn: () => void;
+  signInDemo: () => Promise<boolean>;
   signInWithGoogle: () => void;
   signOut: () => void;
   exportData: () => void;
@@ -437,6 +438,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.location.assign(
         `/auth/freebuff/signin?returnTo=${encodeURIComponent(currentReturnTo())}`,
       );
+    }
+
+    async function signInDemo() {
+      try {
+        const response = await fetch('/api/auth/demo', { method: 'POST' });
+        if (!response.ok) return false;
+        await reload();
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     async function signOut() {
@@ -968,6 +980,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status,
       saveState,
       signIn,
+      signInDemo,
       signInWithGoogle,
       signOut,
       exportData,

@@ -792,6 +792,40 @@ async function handleLogin(request, env) {
   );
 }
 
+// --- Demo entry -----------------------------------------------------------
+// The demo door comes first: one click opens the studio with every tool, and
+// no real account is asked for. Its roster member lives in the same tables, so
+// the demo reads and writes the same workspace as the rest of the team.
+
+const DEMO_USER = {
+  sub: 'demo:studio',
+  name: 'Démo Studio',
+  email: 'demo@designcollab.app',
+  picture: null,
+  provider: 'demo',
+};
+
+async function handleDemo(request, env) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: 'Origine non autorisée.' }, 403);
+  }
+  await ensureSchema(env);
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO membership (user_sub, email, name, picture, role, status, created_at, last_seen_at)
+     VALUES (?, ?, ?, NULL, 'owner', 'active', ?, ?)
+     ON CONFLICT(user_sub) DO UPDATE SET role = 'owner', status = 'active', last_seen_at = ?`,
+  )
+    .bind(DEMO_USER.sub, DEMO_USER.email, DEMO_USER.name, now, now, now)
+    .run();
+
+  return json(
+    { ok: true, user: DEMO_USER, role: 'owner' },
+    200,
+    { 'set-cookie': await issueSessionCookie(env, DEMO_USER) },
+  );
+}
+
 function createHandler(instance) {
   const appHandler = instance.wrap(async (request, env) => {
     const url = new URL(request.url);
@@ -803,6 +837,9 @@ function createHandler(instance) {
         }
         if (url.pathname === '/api/auth/login' && request.method === 'POST') {
           return await handleLogin(request, env);
+        }
+        if (url.pathname === '/api/auth/demo' && request.method === 'POST') {
+          return await handleDemo(request, env);
         }
       } catch (error) {
         console.error('Auth error', url.pathname, error);

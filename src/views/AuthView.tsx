@@ -15,7 +15,7 @@ const AUTH_NOTICES: Record<string, string> = {
 type Mode = 'signin' | 'signup';
 
 export function AuthView() {
-  const { signInWithGoogle, signIn, reload } = useApp();
+  const { signInWithGoogle, signIn, signInDemo, reload } = useApp();
   const [mode, setMode] = useState<Mode>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -23,9 +23,23 @@ export function AuthView() {
   const [role, setRole] = useState<RoleId>('directeur');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  // The demo door comes first: the real account forms stay folded away.
+  const [showReal, setShowReal] = useState(false);
 
   const noticeKey = new URLSearchParams(window.location.search).get('auth');
   const notice = noticeKey ? AUTH_NOTICES[noticeKey] : undefined;
+
+  async function enterDemo() {
+    setError('');
+    setDemoBusy(true);
+    try {
+      const ok = await signInDemo();
+      if (!ok) setError('Impossible d’ouvrir la démo. Réessayez.');
+    } finally {
+      setDemoBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,128 +88,30 @@ export function AuthView() {
           </div>
 
           <div className="auth-card-head">
-            <h1>{mode === 'signin' ? 'Se connecter' : 'Créer un compte'}</h1>
+            <h1>Entrer dans DesignCollab</h1>
             <p>
-              {mode === 'signin'
-                ? 'Entrez dans l’espace de travail de votre entreprise.'
-                : 'Rejoignez l’espace et choisissez votre rôle dans l’équipe.'}
+              Ouvrez la démo de l’espace de travail. Aucun compte, aucun mot de
+              passe.
             </p>
           </div>
 
-          <div className="auth-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signin'}
-              className={`auth-tab${mode === 'signin' ? ' active' : ''}`}
-              onClick={() => switchMode('signin')}
-            >
-              Connexion
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signup'}
-              className={`auth-tab${mode === 'signup' ? ' active' : ''}`}
-              onClick={() => switchMode('signup')}
-            >
-              Inscription
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            id="auth-demo"
+            onClick={() => void enterDemo()}
+            disabled={demoBusy}
+          >
+            {demoBusy ? <Loader2 size={15} className="spin" /> : null}
+            Entrer en démo
+            {!demoBusy && <ArrowRight size={15} />}
+          </button>
 
-          {notice && (
-            <div className="auth-notice" role="status">
-              {notice}
+          {error && (
+            <div className="auth-error" role="alert">
+              {error}
             </div>
           )}
-
-          <form className="auth-form" onSubmit={submit}>
-            {mode === 'signup' && (
-              <div className="field">
-                <label className="field-label" htmlFor="auth-name">
-                  Nom complet
-                </label>
-                <input
-                  id="auth-name"
-                  className="input"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Aminata Diallo"
-                  autoComplete="name"
-                  required
-                />
-              </div>
-            )}
-
-            <div className="field">
-              <label className="field-label" htmlFor="auth-email">
-                Adresse e-mail
-              </label>
-              <input
-                id="auth-email"
-                className="input"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="vous@entreprise.com"
-                autoComplete="email"
-                required
-              />
-            </div>
-
-            <div className="field">
-              <label className="field-label" htmlFor="auth-password">
-                Mot de passe
-              </label>
-              <input
-                id="auth-password"
-                className="input"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={mode === 'signup' ? '8 caractères minimum' : '••••••••'}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                required
-              />
-            </div>
-
-            {mode === 'signup' && (
-              <div className="field">
-                <label className="field-label" htmlFor="auth-role">
-                  Votre rôle
-                </label>
-                <select
-                  id="auth-role"
-                  className="select"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value as RoleId)}
-                >
-                  {ROLE_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {ROLES[option].label}
-                    </option>
-                  ))}
-                </select>
-                <span className="field-hint">{ROLES[role].tagline}</span>
-              </div>
-            )}
-
-            {error && (
-              <div className="auth-error" role="alert">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="btn btn-primary btn-block"
-              disabled={busy}
-            >
-              {busy && <Loader2 size={15} className="spin" />}
-              {mode === 'signin' ? 'Se connecter' : 'Créer mon compte'}
-              {!busy && <ArrowRight size={15} />}
-            </button>
-          </form>
 
           <div className="auth-divider">
             <span>ou</span>
@@ -203,26 +119,156 @@ export function AuthView() {
 
           <button
             type="button"
-            className="btn btn-secondary btn-block"
-            onClick={signInWithGoogle}
+            className="auth-link"
+            onClick={() => {
+              setShowReal((open) => !open);
+              setError('');
+            }}
           >
-            <span className="provider-mark" aria-hidden="true">
-              G
-            </span>
-            Continuer avec Google
+            {showReal
+              ? 'Masquer la connexion avec un compte'
+              : 'Connexion avec un compte réel'}
           </button>
 
-          <button
-            type="button"
-            className="auth-link"
-            onClick={signIn}
-          >
-            Continuer avec Freebuff (GitHub ou Apple)
-          </button>
+          {showReal && (
+            <>
+              {notice && (
+                <div className="auth-notice" role="status">
+                  {notice}
+                </div>
+              )}
+
+              <div className="auth-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'signin'}
+                  className={`auth-tab${mode === 'signin' ? ' active' : ''}`}
+                  onClick={() => switchMode('signin')}
+                >
+                  Connexion
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'signup'}
+                  className={`auth-tab${mode === 'signup' ? ' active' : ''}`}
+                  onClick={() => switchMode('signup')}
+                >
+                  Inscription
+                </button>
+              </div>
+
+              <form className="auth-form" onSubmit={submit}>
+                {mode === 'signup' && (
+                  <div className="field">
+                    <label className="field-label" htmlFor="auth-name">
+                      Nom complet
+                    </label>
+                    <input
+                      id="auth-name"
+                      className="input"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Aminata Diallo"
+                      autoComplete="name"
+                      required
+                    />
+                  </div>
+                )}
+
+                <div className="field">
+                  <label className="field-label" htmlFor="auth-email">
+                    Adresse e-mail
+                  </label>
+                  <input
+                    id="auth-email"
+                    className="input"
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="vous@entreprise.com"
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="auth-password">
+                    Mot de passe
+                  </label>
+                  <input
+                    id="auth-password"
+                    className="input"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={mode === 'signup' ? '8 caractères minimum' : '••••••••'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    required
+                  />
+                </div>
+
+                {mode === 'signup' && (
+                  <div className="field">
+                    <label className="field-label" htmlFor="auth-role">
+                      Votre rôle
+                    </label>
+                    <select
+                      id="auth-role"
+                      className="select"
+                      value={role}
+                      onChange={(event) => setRole(event.target.value as RoleId)}
+                    >
+                      {ROLE_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {ROLES[option].label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="field-hint">{ROLES[role].tagline}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block"
+                  disabled={busy}
+                >
+                  {busy && <Loader2 size={15} className="spin" />}
+                  {mode === 'signin' ? 'Se connecter' : 'Créer mon compte'}
+                  {!busy && <ArrowRight size={15} />}
+                </button>
+              </form>
+
+              <div className="auth-divider">
+                <span>ou</span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                onClick={signInWithGoogle}
+              >
+                <span className="provider-mark" aria-hidden="true">
+                  G
+                </span>
+                Continuer avec Google
+              </button>
+
+              <button
+                type="button"
+                className="auth-link"
+                onClick={signIn}
+              >
+                Continuer avec Freebuff (GitHub ou Apple)
+              </button>
+            </>
+          )}
 
           <p className="auth-legal">
-            Un compte est actif dès l’inscription. La direction peut modifier les
-            rôles depuis Paramètres → Membres.
+            La démo ouvre tous les outils avec le rôle Directeur. Vos changes
+            restent dans l’espace de travail partagé.
           </p>
         </div>
       </main>
